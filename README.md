@@ -38,7 +38,7 @@ go build ./...
 go run cmd/api/main.go
 ```
 
-The server will start on http://localhost:8080.
+The server will start on http://localhost:8080. Set the `PORT` environment variable to listen on a different port.
 
 ## API Endpoints
 _Analyze CIDRs_
@@ -61,13 +61,15 @@ Response:
       "cidr": "192.168.1.0/24",
       "first_ip": "192.168.1.0",
       "last_ip": "192.168.1.255",
-      "total_hosts": 254
+      "total_hosts": 254,
+      "total_addresses": 256
     },
     {
       "cidr": "10.0.0.0/8",
       "first_ip": "10.0.0.0",
       "last_ip": "10.255.255.255",
-      "total_hosts": 16777214
+      "total_hosts": 16777214,
+      "total_addresses": 16777216
     }
   ],
   "overlaps": [
@@ -81,6 +83,14 @@ Response:
   "has_collision": true
 }
 ```
+
+Notes:
+- IPv4 and IPv6 are both supported. Address counts are exact JSON integers, which can exceed 64 bits for IPv6.
+- `total_hosts` is the number of usable hosts: for IPv4 it excludes the network and broadcast addresses, except for `/31` and `/32` (RFC 3021). For IPv6 every address is counted. `total_addresses` is the full size of the block.
+- `overlap_hosts` counts every address in the overlapping range, so compare it with `total_addresses`.
+- `cidr1`/`cidr2` echo your input exactly. CIDRs with host bits set (e.g. `10.0.0.5/8`) are treated as their network (`10.0.0.0/8`) and reported in `warnings`.
+- IPv4 and IPv6 ranges never overlap each other.
+- Invalid input (unparseable CIDR, fewer than 2 or more than 10,000 CIDRs) returns `400`. Bodies over 1 MiB return `413`.
 
 ## Running Tests
 To run the unit tests, use the following command:
