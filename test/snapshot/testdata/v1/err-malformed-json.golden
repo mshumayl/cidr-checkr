@@ -1,0 +1,10 @@
+HTTP 400
+Content-Type: application/json
+
+{
+  "error": {
+    "code": "invalid_json",
+    "message": "invalid JSON: unexpected EOF"
+  }
+}
+

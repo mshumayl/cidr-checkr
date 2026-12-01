@@ -1,0 +1,10 @@
+HTTP 400
+Content-Type: application/json
+
+{
+  "error": {
+    "code": "too_many_cidrs",
+    "message": "at most 10000 CIDRs are allowed, got 10001"
+  }
+}
+

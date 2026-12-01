@@ -1,0 +1,11 @@
+HTTP 405
+Allow: POST
+Content-Type: application/json
+
+{
+  "error": {
+    "code": "method_not_allowed",
+    "message": "method GET not allowed; use POST"
+  }
+}
+

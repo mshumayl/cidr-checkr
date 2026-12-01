@@ -51,6 +51,10 @@ func NewServer(cfg Config, logger *slog.Logger) (*Server, error) {
 
 	s := &Server{cfg: cfg, logger: logger}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/analyze", s.handleAnalyze)
+	// Other methods get a JSON 405; the method-specific pattern above wins for POST.
+	mux.HandleFunc("/api/v1/analyze", s.handleAnalyzeMethodNotAllowed)
+	mux.HandleFunc("GET /healthz", s.handleHealth)
 	// Matches every method so the handler can keep its own 405 response.
 	mux.HandleFunc("/api/analyze-cidrs", s.handleLegacyAnalyze)
 
@@ -58,6 +62,11 @@ func NewServer(cfg Config, logger *slog.Logger) (*Server, error) {
 	// ResponseWriter and can close the connection after an oversized body.
 	s.handler = limitBody(cfg.MaxBodyBytes, logRequests(logger, recoverPanics(logger, mux)))
 	return s, nil
+}
+
+// handleHealth reports that the process is up and serving.
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	s.writeJSON(w, r, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // ServeHTTP implements [http.Handler].

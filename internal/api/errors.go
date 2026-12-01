@@ -11,24 +11,30 @@ import (
 type errorCode string
 
 const (
-	codeInvalidJSON  errorCode = "invalid_json"
-	codeBodyTooLarge errorCode = "body_too_large"
-	codeTooFewCIDRs  errorCode = "too_few_cidrs"
-	codeTooManyCIDRs errorCode = "too_many_cidrs"
-	codeInvalidCIDR  errorCode = "invalid_cidr"
+	codeInvalidJSON      errorCode = "invalid_json"
+	codeBodyTooLarge     errorCode = "body_too_large"
+	codeTooFewCIDRs      errorCode = "too_few_cidrs"
+	codeTooManyCIDRs     errorCode = "too_many_cidrs"
+	codeInvalidCIDR      errorCode = "invalid_cidr"
+	codeMethodNotAllowed errorCode = "method_not_allowed"
+	codeInternal         errorCode = "internal_error"
 )
 
 func (c errorCode) status() int {
 	switch c {
-	case codeBodyTooLarge:
-		return http.StatusRequestEntityTooLarge
 	case codeInvalidJSON, codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR:
 		return http.StatusBadRequest
+	case codeMethodNotAllowed:
+		return http.StatusMethodNotAllowed
+	case codeBodyTooLarge:
+		return http.StatusRequestEntityTooLarge
+	case codeInternal:
+		return http.StatusInternalServerError
 	}
 	return http.StatusInternalServerError
 }
 
-// requestError is a problem with the client's request.
+// requestError is a problem with the client's request, or codeInternal.
 type requestError struct {
 	code    errorCode
 	message string
@@ -46,16 +52,48 @@ func (e *requestError) legacyText() string {
 		return "Request body too large"
 	case codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR:
 		return "invalid input: " + e.message
+	case codeMethodNotAllowed:
+		return "Method not allowed"
+	case codeInternal:
+		return "Internal server error"
 	}
 	return e.message
 }
 
-func (s *Server) writeLegacyError(w http.ResponseWriter, r *http.Request, err error) {
+// asRequestError returns err as a *requestError. Any other error is logged and
+// becomes codeInternal, so its details never reach the client.
+func (s *Server) asRequestError(r *http.Request, err error) *requestError {
 	var reqErr *requestError
-	if !errors.As(err, &reqErr) {
-		s.logger.ErrorContext(r.Context(), "analyze", slog.Any("error", err))
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
+	if errors.As(err, &reqErr) {
+		return reqErr
 	}
+	s.logger.ErrorContext(r.Context(), "unexpected error", slog.Any("error", err))
+	return &requestError{code: codeInternal, message: "internal server error"}
+}
+
+// writeLegacyError writes err as the legacy route's plain-text error.
+func (s *Server) writeLegacyError(w http.ResponseWriter, r *http.Request, err error) {
+	reqErr := s.asRequestError(r, err)
 	http.Error(w, reqErr.legacyText(), reqErr.code.status())
+}
+
+// errorResponse is the v1 JSON error format.
+type errorResponse struct {
+	Error errorBody `json:"error"`
+}
+
+type errorBody struct {
+	Code    errorCode `json:"code"`
+	Message string    `json:"message"`
+	Input   string    `json:"input,omitempty"`
+}
+
+// writeError writes err in the v1 JSON error format.
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	reqErr := s.asRequestError(r, err)
+	s.writeJSON(w, r, reqErr.code.status(), errorResponse{Error: errorBody{
+		Code:    reqErr.code,
+		Message: reqErr.message,
+		Input:   reqErr.input,
+	}})
 }

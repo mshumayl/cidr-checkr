@@ -1,0 +1,7 @@
+HTTP 200
+Content-Type: application/json
+
+{
+  "status": "ok"
+}
+

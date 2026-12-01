@@ -109,10 +109,29 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 	return resp, nil
 }
 
+// handleAnalyze serves POST /api/v1/analyze.
+func (s *Server) handleAnalyze(w http.ResponseWriter, r *http.Request) {
+	resp, err := s.analyze(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.writeJSON(w, r, http.StatusOK, resp)
+}
+
+// handleAnalyzeMethodNotAllowed answers any other method on /api/v1/analyze in
+// the JSON error format.
+func (s *Server) handleAnalyzeMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Allow", http.MethodPost)
+	s.writeError(w, r, &requestError{code: codeMethodNotAllowed, message: "method " + r.Method + " not allowed; use POST"})
+}
+
+// handleLegacyAnalyze serves /api/analyze-cidrs, which keeps its original
+// plain-text errors.
 func (s *Server) handleLegacyAnalyze(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		s.writeLegacyError(w, r, &requestError{code: codeMethodNotAllowed, message: "method not allowed"})
 		return
 	}
 	resp, err := s.analyze(r)

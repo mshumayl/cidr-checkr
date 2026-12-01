@@ -1,0 +1,10 @@
+HTTP 400
+Content-Type: application/json
+
+{
+  "error": {
+    "code": "too_few_cidrs",
+    "message": "at least two CIDRs are required"
+  }
+}
+

@@ -1,0 +1,10 @@
+HTTP 413
+Content-Type: application/json
+
+{
+  "error": {
+    "code": "body_too_large",
+    "message": "request body too large"
+  }
+}
+
