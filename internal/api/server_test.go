@@ -3,7 +3,6 @@ package api_test
 import (
 	"bytes"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +15,7 @@ import (
 func TestNewServerRejectsBadConfig(t *testing.T) {
 	t.Parallel()
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	tests := []struct {
 		name   string
 		cfg    api.Config
@@ -45,7 +44,7 @@ func TestNewServerRejectsBadConfig(t *testing.T) {
 func TestConfigLimitsApply(t *testing.T) {
 	t.Parallel()
 
-	srv, err := api.NewServer(api.Config{MaxBodyBytes: 64, MaxCIDRs: 2}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv, err := api.NewServer(api.Config{MaxBodyBytes: 64, MaxCIDRs: 2}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +60,7 @@ func TestConfigLimitsApply(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()
-			srv.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/analyze-cidrs", strings.NewReader(tt.body)))
+			srv.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/analyze-cidrs", strings.NewReader(tt.body)))
 			if w.Code != tt.want {
 				t.Errorf("status = %d, want %d; body %q", w.Code, tt.want, w.Body)
 			}
@@ -77,7 +76,7 @@ func TestRecoverPanics(t *testing.T) {
 		panic("boom")
 	}))
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
 
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", w.Code)
@@ -90,7 +89,7 @@ func TestRecoverPanics(t *testing.T) {
 func TestRecoverPanicsReraisesAbort(t *testing.T) {
 	t.Parallel()
 
-	h := api.RecoverPanics(slog.New(slog.NewTextHandler(io.Discard, nil)), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := api.RecoverPanics(slog.New(slog.DiscardHandler), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic(http.ErrAbortHandler)
 	}))
 	defer func() {
@@ -99,5 +98,5 @@ func TestRecoverPanicsReraisesAbort(t *testing.T) {
 			t.Errorf("recovered %v, want http.ErrAbortHandler", err)
 		}
 	}()
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
 }

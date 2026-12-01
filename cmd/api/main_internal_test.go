@@ -93,8 +93,16 @@ func TestRunFailsFastWhenPortInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	t.Cleanup(func() {
+		if err := l.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("unexpected listener address type %T", l.Addr())
+	}
+	port := strconv.Itoa(addr.Port)
 
 	err = run(t.Context(), []string{"-port", port}, env(nil), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "listen") {

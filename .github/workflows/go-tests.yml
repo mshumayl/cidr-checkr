@@ -7,25 +7,108 @@ on:
   pull_request:
     branches:
       - master
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 jobs:
-  test:
+  check:
+    name: make check (latest Go)
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
+    - uses: actions/setup-go@v5
+      with:
+        go-version: stable
+
+    - uses: golangci/golangci-lint-action@v8
+      with:
+        version: v2.15.0
+        install-only: true
+
+    - name: make check
+      run: make check
+
+    - name: Coverage summary
+      run: |
+        go test -count=1 -coverprofile=cover.out ./cidr ./internal/... ./cmd/... > /dev/null
+        {
+          echo '### Coverage'
+          echo '```'
+          go tool cover -func=cover.out | awk '{print $1, $NF}' | column -t
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  test-min-go:
+    name: Tests on the go.mod minimum Go version
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-go@v5
       with:
         go-version-file: go.mod
 
-    - name: Check formatting
-      run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+    - name: Test
+      run: go test -race -count=1 ./...
 
-    - name: Vet
-      run: go vet ./...
+  fuzz:
+    name: Fuzz Overlaps against brute force
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
 
-    - name: Run Go tests
-      run: go test -race ./... -v
+    - uses: actions/setup-go@v5
+      with:
+        go-version: stable
+
+    - name: Fuzz
+      run: make fuzz FUZZTIME=60s
+
+  # Runs this PR's legacy snapshots against a build of the base branch. Passing
+  # here and in `make check` proves the legacy API behaves identically. A PR that
+  # changes legacy behaviour on purpose must carry the `api-change` label.
+  legacy-snapshots-vs-base:
+    name: Legacy API unchanged vs base branch
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'api-change')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: actions/setup-go@v5
+      with:
+        go-version: stable
+
+    - name: Check out base branch
+      run: git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
+
+    - name: Run legacy snapshots against base
+      run: go test -count=1 -v ./test/snapshot
+      env:
+        SNAPSHOT_SRC: ${{ runner.temp }}/base
+        SNAPSHOT_SUITES: legacy
+
+  every-commit:
+    name: Every commit builds and passes tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        ref: ${{ github.event.pull_request.head.sha }}
+
+    - uses: actions/setup-go@v5
+      with:
+        go-version: stable
+
+    - name: vet and test each commit
+      run: |
+        for c in $(git rev-list --reverse "origin/${{ github.base_ref }}..HEAD"); do
+          echo "::group::$(git log -1 --format='%h %s' "$c")"
+          git checkout -q "$c"
+          go vet ./...
+          go test -count=1 ./...
+          echo "::endgroup::"
+        done
