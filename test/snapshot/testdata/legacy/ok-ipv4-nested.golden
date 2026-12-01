@@ -1,0 +1,63 @@
+HTTP 200
+Content-Type: application/json
+
+{
+  "cidr_details": [
+    {
+      "cidr": "10.0.0.0/8",
+      "first_ip": "10.0.0.0",
+      "last_ip": "10.255.255.255",
+      "total_hosts": 16777214,
+      "total_addresses": 16777216
+    },
+    {
+      "cidr": "10.0.0.0/9",
+      "first_ip": "10.0.0.0",
+      "last_ip": "10.127.255.255",
+      "total_hosts": 8388606,
+      "total_addresses": 8388608
+    },
+    {
+      "cidr": "10.128.0.0/9",
+      "first_ip": "10.128.0.0",
+      "last_ip": "10.255.255.255",
+      "total_hosts": 8388606,
+      "total_addresses": 8388608
+    },
+    {
+      "cidr": "10.5.0.0/16",
+      "first_ip": "10.5.0.0",
+      "last_ip": "10.5.255.255",
+      "total_hosts": 65534,
+      "total_addresses": 65536
+    }
+  ],
+  "overlaps": [
+    {
+      "cidr1": "10.0.0.0/8",
+      "cidr2": "10.0.0.0/9",
+      "overlap_range": "10.0.0.0 - 10.127.255.255",
+      "overlap_hosts": 8388608
+    },
+    {
+      "cidr1": "10.0.0.0/8",
+      "cidr2": "10.5.0.0/16",
+      "overlap_range": "10.5.0.0 - 10.5.255.255",
+      "overlap_hosts": 65536
+    },
+    {
+      "cidr1": "10.0.0.0/8",
+      "cidr2": "10.128.0.0/9",
+      "overlap_range": "10.128.0.0 - 10.255.255.255",
+      "overlap_hosts": 8388608
+    },
+    {
+      "cidr1": "10.0.0.0/9",
+      "cidr2": "10.5.0.0/16",
+      "overlap_range": "10.5.0.0 - 10.5.255.255",
+      "overlap_hosts": 65536
+    }
+  ],
+  "has_collision": true
+}
+

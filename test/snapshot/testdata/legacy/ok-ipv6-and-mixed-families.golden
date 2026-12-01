@@ -1,0 +1,70 @@
+HTTP 200
+Content-Type: application/json
+
+{
+  "cidr_details": [
+    {
+      "cidr": "2001:db8::/32",
+      "first_ip": "2001:db8::",
+      "last_ip": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "total_hosts": 79228162514264337593543950336,
+      "total_addresses": 79228162514264337593543950336
+    },
+    {
+      "cidr": "2001:db8::/48",
+      "first_ip": "2001:db8::",
+      "last_ip": "2001:db8:0:ffff:ffff:ffff:ffff:ffff",
+      "total_hosts": 1208925819614629174706176,
+      "total_addresses": 1208925819614629174706176
+    },
+    {
+      "cidr": "::/0",
+      "first_ip": "::",
+      "last_ip": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "total_hosts": 340282366920938463463374607431768211456,
+      "total_addresses": 340282366920938463463374607431768211456
+    },
+    {
+      "cidr": "10.0.0.0/8",
+      "first_ip": "10.0.0.0",
+      "last_ip": "10.255.255.255",
+      "total_hosts": 16777214,
+      "total_addresses": 16777216
+    },
+    {
+      "cidr": "0.0.0.0/0",
+      "first_ip": "0.0.0.0",
+      "last_ip": "255.255.255.255",
+      "total_hosts": 4294967294,
+      "total_addresses": 4294967296
+    }
+  ],
+  "overlaps": [
+    {
+      "cidr1": "0.0.0.0/0",
+      "cidr2": "10.0.0.0/8",
+      "overlap_range": "10.0.0.0 - 10.255.255.255",
+      "overlap_hosts": 16777216
+    },
+    {
+      "cidr1": "::/0",
+      "cidr2": "2001:db8::/32",
+      "overlap_range": "2001:db8:: - 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "overlap_hosts": 79228162514264337593543950336
+    },
+    {
+      "cidr1": "::/0",
+      "cidr2": "2001:db8::/48",
+      "overlap_range": "2001:db8:: - 2001:db8:0:ffff:ffff:ffff:ffff:ffff",
+      "overlap_hosts": 1208925819614629174706176
+    },
+    {
+      "cidr1": "2001:db8::/32",
+      "cidr2": "2001:db8::/48",
+      "overlap_range": "2001:db8:: - 2001:db8:0:ffff:ffff:ffff:ffff:ffff",
+      "overlap_hosts": 1208925819614629174706176
+    }
+  ],
+  "has_collision": true
+}
+

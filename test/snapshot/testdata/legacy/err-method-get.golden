@@ -1,0 +1,6 @@
+HTTP 405
+Allow: POST
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+
+Method not allowed

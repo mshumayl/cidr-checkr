@@ -1,0 +1,5 @@
+HTTP 400
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+
+invalid input: at least two CIDRs are required

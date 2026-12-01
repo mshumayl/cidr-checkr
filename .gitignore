@@ -32,6 +32,3 @@ Thumbs.db
 *.tmp
 *.bak
 *.old
-
-# Go module cache
-go.sum
