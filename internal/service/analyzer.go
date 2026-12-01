@@ -1,10 +1,10 @@
 package service
 
 import (
-	"cidr_checkr/internal/models"
 	"cmp"
 	"errors"
 	"fmt"
+	"github.com/mshumayl/cidr-checkr/internal/models"
 	"math/big"
 	"net/netip"
 	"slices"

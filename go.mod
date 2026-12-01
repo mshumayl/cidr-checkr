@@ -1,4 +1,4 @@
-module cidr_checkr
+module github.com/mshumayl/cidr-checkr
 
 go 1.24.1
 

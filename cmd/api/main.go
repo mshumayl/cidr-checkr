@@ -1,9 +1,9 @@
 package main
 
 import (
-	"cidr_checkr/internal/handlers"
 	"context"
 	"errors"
+	"github.com/mshumayl/cidr-checkr/internal/handlers"
 	"log"
 	"net"
 	"net/http"

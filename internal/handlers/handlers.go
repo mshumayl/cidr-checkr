@@ -2,10 +2,10 @@ package handlers
 
 import (
 	"bytes"
-	"cidr_checkr/internal/models"
-	"cidr_checkr/internal/service"
 	"encoding/json"
 	"errors"
+	"github.com/mshumayl/cidr-checkr/internal/models"
+	"github.com/mshumayl/cidr-checkr/internal/service"
 	"log"
 	"net/http"
 )
