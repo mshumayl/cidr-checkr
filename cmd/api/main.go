@@ -1,21 +1,27 @@
+// Command api runs the cidr-checkr HTTP API server.
 package main
 
 import (
 	"context"
 	"errors"
-	"github.com/mshumayl/cidr-checkr/internal/handlers"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/mshumayl/cidr-checkr/internal/api"
 )
 
 func main() {
-	router := http.NewServeMux()
-	router.HandleFunc("/api/analyze-cidrs", handlers.AnalyzeCIDRs)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	handler, err := api.NewServer(api.DefaultConfig(), logger)
+	if err != nil {
+		log.Fatalf("create server: %v", err)
+	}
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -24,7 +30,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           router,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
