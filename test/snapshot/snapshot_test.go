@@ -56,7 +56,16 @@ type nestedChain struct {
 	Leaves int `json:"leaves"`
 }
 
-func (c nestedChain) cidrs() []string {
+// cidrs returns the generated CIDRs. It rejects parameters for which the
+// overlap formula above wouldn't hold: the innermost block, ::/(depth-1),
+// must hold every leaf, and a /128 chain block would duplicate leaf ::.
+func (c nestedChain) cidrs() ([]string, error) {
+	if c.Depth < 0 || c.Depth > 128 || c.Leaves < 0 {
+		return nil, fmt.Errorf("nested_chain: need 0 <= depth <= 128 and leaves >= 0, got %+v", c)
+	}
+	if c.Depth > 0 && 129-c.Depth < 63 && uint64(c.Leaves) > uint64(1)<<(129-c.Depth) {
+		return nil, fmt.Errorf("nested_chain: ::/%d holds only %d leaves, got %d", c.Depth-1, uint64(1)<<(129-c.Depth), c.Leaves)
+	}
 	cidrs := make([]string, 0, c.Depth+c.Leaves)
 	for bits := range c.Depth {
 		cidrs = append(cidrs, fmt.Sprintf("::/%d", bits))
@@ -64,11 +73,14 @@ func (c nestedChain) cidrs() []string {
 	for i := range c.Leaves {
 		cidrs = append(cidrs, fmt.Sprintf("::%x/128", i))
 	}
-	return cidrs
+	return cidrs, nil
 }
 
 func (r request) body() (string, error) {
-	var cidrs []string
+	var (
+		cidrs []string
+		err   error
+	)
 	switch {
 	case r.RepeatCIDR == nil && r.NestedChain == nil:
 		return r.Body, nil
@@ -77,7 +89,9 @@ func (r request) body() (string, error) {
 	case r.RepeatCIDR != nil:
 		cidrs = slices.Repeat([]string{r.RepeatCIDR.CIDR}, r.RepeatCIDR.Count)
 	default:
-		cidrs = r.NestedChain.cidrs()
+		if cidrs, err = r.NestedChain.cidrs(); err != nil {
+			return "", err
+		}
 	}
 	b, err := json.Marshal(map[string][]string{"cidrs": cidrs})
 	if err != nil {
