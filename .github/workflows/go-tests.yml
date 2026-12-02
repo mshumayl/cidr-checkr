@@ -83,6 +83,18 @@ jobs:
     - name: Check out base branch
       run: git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
 
+    - name: No legacy case removed
+      run: |
+        dir=test/snapshot/testdata/legacy
+        removed=$(comm -23 \
+          <(git ls-tree -r --name-only "origin/${{ github.base_ref }}" -- "$dir" | sort) \
+          <(git ls-tree -r --name-only HEAD -- "$dir" | sort))
+        if [ -n "$removed" ]; then
+          echo "::error::Legacy snapshot files removed without the api-change label:"
+          echo "$removed"
+          exit 1
+        fi
+
     - name: Run legacy snapshots against base
       run: go test -count=1 -v ./test/snapshot
       env:
@@ -105,7 +117,12 @@ jobs:
 
     - name: vet and test each commit
       run: |
-        for c in $(git rev-list --reverse "origin/${{ github.base_ref }}..HEAD"); do
+        commits=$(git rev-list --reverse "origin/${{ github.base_ref }}..HEAD")
+        if [ -z "$commits" ]; then
+          echo "::error::No commits found between the base branch and HEAD"
+          exit 1
+        fi
+        for c in $commits; do
           echo "::group::$(git log -1 --format='%h %s' "$c")"
           git checkout -q "$c"
           go vet ./...

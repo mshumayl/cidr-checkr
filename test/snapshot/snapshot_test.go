@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -150,21 +151,37 @@ func do(t *testing.T, baseURL, method, path, body string) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "HTTP %d\n", resp.StatusCode)
-	// Headers stored in golden files, in a fixed order.
-	for _, h := range []string{"Allow", "Content-Type", "X-Content-Type-Options"} {
-		if v := resp.Header.Get(h); v != "" {
+	// Every header except Date, which varies, and Content-Length, which the
+	// body pins.
+	for _, h := range slices.Sorted(maps.Keys(resp.Header)) {
+		if h == "Date" || h == "Content-Length" {
+			continue
+		}
+		for _, v := range resp.Header[h] {
 			fmt.Fprintf(&b, "%s: %s\n", h, v)
 		}
 	}
 	b.WriteString("\n")
-	var indented bytes.Buffer
-	if strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") && json.Indent(&indented, respBody, "", "  ") == nil {
-		indented.WriteString("\n")
-		b.Write(indented.Bytes())
-	} else {
-		b.Write(respBody)
-	}
+	b.WriteString(goldenBody(resp.Header.Get("Content-Type"), respBody))
 	return b.String()
+}
+
+// goldenBody indents a JSON body for readable golden files, but only when the
+// body is exactly its compact form plus a newline. The compact form can be
+// rebuilt from the indented one, so the golden still pins every byte; any
+// other body is stored as is.
+func goldenBody(contentType string, body []byte) string {
+	if !strings.HasPrefix(contentType, "application/json") {
+		return string(body)
+	}
+	var compact, indented bytes.Buffer
+	if json.Compact(&compact, body) != nil || compact.String()+"\n" != string(body) {
+		return string(body)
+	}
+	if err := json.Indent(&indented, body, "", "  "); err != nil {
+		return string(body)
+	}
+	return indented.String() + "\n"
 }
 
 func selectedSuites() ([]string, error) {
