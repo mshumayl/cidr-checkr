@@ -1,0 +1,12 @@
+HTTP 400
+Content-Length: 174
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "error": {
+    "code": "duplicate_cidr",
+    "message": "CIDR \"2001:db8::1/32\" at index 1 is the same block as \"2001:db8::/32\" at index 0 (2001:db8::/32)",
+    "input": "2001:db8::1/32"
+  }
+}

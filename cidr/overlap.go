@@ -23,8 +23,10 @@ type Overlap struct {
 // order, where blocks sort by family (IPv4 first), first address, prefix length
 // (broader first) and finally index.
 //
-// It runs in O(n log n + k) time for n blocks and k overlaps. Note that k can
-// reach n²/2 when blocks repeat.
+// It runs in O(n log n + k) time for n blocks and k overlaps. Without
+// repeated blocks, overlapping blocks are strictly nested, so k ≤ 128n. With
+// repeats, k can reach n²/2; callers handling untrusted input should reject
+// duplicates first.
 func Overlaps(blocks []Block) []Overlap {
 	order := make([]int, 0, len(blocks))
 	for i, b := range blocks {

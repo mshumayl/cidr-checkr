@@ -35,10 +35,11 @@ import (
 )
 
 type request struct {
-	Method     string      `json:"method"`
-	Path       string      `json:"path"`
-	Body       string      `json:"body"`
-	RepeatCIDR *repeatCIDR `json:"repeat_cidr,omitempty"`
+	Method      string       `json:"method"`
+	Path        string       `json:"path"`
+	Body        string       `json:"body"`
+	RepeatCIDR  *repeatCIDR  `json:"repeat_cidr,omitempty"`
+	NestedChain *nestedChain `json:"nested_chain,omitempty"`
 }
 
 // repeatCIDR generates {"cidrs":[cidr, cidr, ...]} for large-input cases.
@@ -47,14 +48,53 @@ type repeatCIDR struct {
 	Count int    `json:"count"`
 }
 
+// nestedChain generates the distinct CIDRs ::/0 through ::/(depth-1), then
+// leaves distinct /128s inside all of them, for overlap-heavy cases. It makes
+// depth(depth-1)/2 + leaves*depth overlaps.
+type nestedChain struct {
+	Depth  int `json:"depth"`
+	Leaves int `json:"leaves"`
+}
+
+// cidrs returns the generated CIDRs. It rejects parameters for which the
+// overlap formula above wouldn't hold: the innermost block, ::/(depth-1),
+// must hold every leaf, and a /128 chain block would duplicate leaf ::.
+func (c nestedChain) cidrs() ([]string, error) {
+	if c.Depth < 0 || c.Depth > 128 || c.Leaves < 0 || c.Leaves > 1<<16 {
+		// Leaves are written as ::<hex>/128, which has room for 16 bits.
+		return nil, fmt.Errorf("nested_chain: need 0 <= depth <= 128 and 0 <= leaves <= 65536, got %+v", c)
+	}
+	if c.Depth > 0 && 129-c.Depth < 63 && uint64(c.Leaves) > uint64(1)<<(129-c.Depth) {
+		return nil, fmt.Errorf("nested_chain: ::/%d holds only %d leaves, got %d", c.Depth-1, uint64(1)<<(129-c.Depth), c.Leaves)
+	}
+	cidrs := make([]string, 0, c.Depth+c.Leaves)
+	for bits := range c.Depth {
+		cidrs = append(cidrs, fmt.Sprintf("::/%d", bits))
+	}
+	for i := range c.Leaves {
+		cidrs = append(cidrs, fmt.Sprintf("::%x/128", i))
+	}
+	return cidrs, nil
+}
+
 func (r request) body() (string, error) {
-	if r.RepeatCIDR == nil {
+	var (
+		cidrs []string
+		err   error
+	)
+	switch {
+	case r.RepeatCIDR == nil && r.NestedChain == nil:
 		return r.Body, nil
+	case r.Body != "" || (r.RepeatCIDR != nil && r.NestedChain != nil):
+		return "", errors.New("set only one of body, repeat_cidr and nested_chain")
+	case r.RepeatCIDR != nil:
+		cidrs = slices.Repeat([]string{r.RepeatCIDR.CIDR}, r.RepeatCIDR.Count)
+	default:
+		if cidrs, err = r.NestedChain.cidrs(); err != nil {
+			return "", err
+		}
 	}
-	if r.Body != "" {
-		return "", errors.New("set either body or repeat_cidr, not both")
-	}
-	b, err := json.Marshal(map[string][]string{"cidrs": slices.Repeat([]string{r.RepeatCIDR.CIDR}, r.RepeatCIDR.Count)})
+	b, err := json.Marshal(map[string][]string{"cidrs": cidrs})
 	if err != nil {
 		return "", fmt.Errorf("generate body: %w", err)
 	}

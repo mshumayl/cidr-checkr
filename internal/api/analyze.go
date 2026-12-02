@@ -43,50 +43,31 @@ type overlap struct {
 // analyze decodes and analyses an analyze request. Client errors are returned
 // as *requestError.
 func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
-	var req analyzeRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return analyzeResponse{}, &requestError{code: codeBodyTooLarge, message: "request body too large"}
-		}
-		return analyzeResponse{}, &requestError{code: codeInvalidJSON, message: "invalid JSON: " + err.Error()}
+	req, err := s.decodeRequest(r)
+	if err != nil {
+		return analyzeResponse{}, err
 	}
-	if len(req.CIDRs) < minCIDRs {
-		return analyzeResponse{}, &requestError{
-			code:    codeTooFewCIDRs,
-			message: "at least two CIDRs are required", // pinned by the legacy snapshots; keep in step with minCIDRs
-		}
+	blocks, warnings, err := parseBlocks(req.CIDRs)
+	if err != nil {
+		return analyzeResponse{}, err
 	}
-	if len(req.CIDRs) > s.cfg.MaxCIDRs {
+
+	// Check the cap before building any of the response.
+	pairs := cidr.Overlaps(blocks)
+	if len(pairs) > s.cfg.MaxOverlaps {
 		return analyzeResponse{}, &requestError{
-			code:    codeTooManyCIDRs,
-			message: fmt.Sprintf("at most %d CIDRs are allowed, got %d", s.cfg.MaxCIDRs, len(req.CIDRs)),
+			code:    codeTooManyOverlaps,
+			message: fmt.Sprintf("the CIDRs overlap in %d pairs, more than the %d one response may report", len(pairs), s.cfg.MaxOverlaps),
 		}
 	}
 
 	resp := analyzeResponse{
-		CIDRDetails: make([]cidrDetail, len(req.CIDRs)),
+		CIDRDetails: make([]cidrDetail, len(blocks)),
+		Warnings:    warnings,
 	}
-	blocks := make([]cidr.Block, len(req.CIDRs))
-	for i, in := range req.CIDRs {
-		b, hostBits, err := cidr.Parse(in)
-		if err != nil {
-			var perr *cidr.ParseError
-			if !errors.As(err, &perr) {
-				return analyzeResponse{}, fmt.Errorf("parse %q: %w", in, err)
-			}
-			return analyzeResponse{}, &requestError{
-				code:    codeInvalidCIDR,
-				message: fmt.Sprintf("failed to parse CIDR %q: %v", perr.Input, perr.Err),
-				input:   in,
-			}
-		}
-		if hostBits {
-			resp.Warnings = append(resp.Warnings, fmt.Sprintf("CIDR %q has host bits set; treated as %s", in, b))
-		}
-		blocks[i] = b
+	for i, b := range blocks {
 		resp.CIDRDetails[i] = cidrDetail{
-			CIDR:           in,
+			CIDR:           req.CIDRs[i],
 			FirstIP:        b.First().String(),
 			LastIP:         b.Last().String(),
 			TotalHosts:     b.UsableHosts(),
@@ -94,7 +75,6 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 		}
 	}
 
-	pairs := cidr.Overlaps(blocks)
 	resp.Overlaps = make([]overlap, len(pairs))
 	for i, p := range pairs {
 		shared := blocks[p.B] // blocks[p.A] contains blocks[p.B]
@@ -107,6 +87,76 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 	}
 	resp.HasCollision = len(pairs) > 0
 	return resp, nil
+}
+
+// decodeRequest reads the request body and checks the number of CIDRs.
+func (s *Server) decodeRequest(r *http.Request) (analyzeRequest, error) {
+	var req analyzeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return analyzeRequest{}, &requestError{code: codeBodyTooLarge, message: "request body too large"}
+		}
+		return analyzeRequest{}, &requestError{code: codeInvalidJSON, message: "invalid JSON: " + err.Error()}
+	}
+	if len(req.CIDRs) < minCIDRs {
+		return analyzeRequest{}, &requestError{
+			code:    codeTooFewCIDRs,
+			message: "at least two CIDRs are required", // pinned by the legacy snapshots; keep in step with minCIDRs
+		}
+	}
+	if len(req.CIDRs) > s.cfg.MaxCIDRs {
+		return analyzeRequest{}, &requestError{
+			code:    codeTooManyCIDRs,
+			message: fmt.Sprintf("at most %d CIDRs are allowed, got %d", s.cfg.MaxCIDRs, len(req.CIDRs)),
+		}
+	}
+	return req, nil
+}
+
+// parseBlocks parses every input and returns warnings for inputs with host
+// bits set. The first unparseable or duplicate input is a *requestError.
+//
+// Duplicate blocks are rejected because n copies of one block would produce
+// n(n-1)/2 overlaps. Without duplicates, overlapping blocks are strictly
+// nested, so each block is contained by at most 128 others and there are at
+// most 128n overlaps. That is still too many to report at large n, so
+// [Config.MaxOverlaps] caps the total.
+func parseBlocks(inputs []string) ([]cidr.Block, []string, error) {
+	blocks := make([]cidr.Block, len(inputs))
+	var warnings []string
+	firstIndex := make(map[cidr.Block]int, len(inputs))
+	for i, in := range inputs {
+		b, hostBits, err := cidr.Parse(in)
+		if err != nil {
+			return nil, nil, invalidCIDRError(in, err)
+		}
+		if j, dup := firstIndex[b]; dup {
+			return nil, nil, &requestError{
+				code:    codeDuplicateCIDR,
+				message: fmt.Sprintf("CIDR %q at index %d is the same block as %q at index %d (%s)", in, i, inputs[j], j, b),
+				input:   in,
+			}
+		}
+		firstIndex[b] = i
+		if hostBits {
+			warnings = append(warnings, fmt.Sprintf("CIDR %q has host bits set; treated as %s", in, b))
+		}
+		blocks[i] = b
+	}
+	return blocks, warnings, nil
+}
+
+func invalidCIDRError(in string, err error) error {
+	var perr *cidr.ParseError
+	if !errors.As(err, &perr) {
+		return fmt.Errorf("parse %q: %w", in, err)
+	}
+	return &requestError{
+		code:    codeInvalidCIDR,
+		message: fmt.Sprintf("failed to parse CIDR %q: %v", perr.Input, perr.Err),
+		input:   in,
+	}
 }
 
 // handleAnalyze serves POST /api/v1/analyze.

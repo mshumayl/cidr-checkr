@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	api [-port N] [-max-body-bytes N] [-max-cidrs N]
+//	api [-port N] [-max-body-bytes N] [-max-cidrs N] [-max-overlaps N]
 //
 // The port defaults to $PORT, then 8080. All configuration is validated, and
 // the port is bound, before the server starts; any problem exits with status 1.
@@ -64,6 +64,7 @@ func parseConfig(args []string, getenv func(string) string, output io.Writer) (c
 	fs.IntVar(&port, "port", port, "port to listen on, 0 for any free port (default $PORT, then 8080)")
 	fs.Int64Var(&limits.MaxBodyBytes, "max-body-bytes", limits.MaxBodyBytes, "largest accepted request body, in bytes")
 	fs.IntVar(&limits.MaxCIDRs, "max-cidrs", limits.MaxCIDRs, "most CIDRs accepted in one request")
+	fs.IntVar(&limits.MaxOverlaps, "max-overlaps", limits.MaxOverlaps, "most overlaps one response may report")
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("parse flags: %w", err)
 	}

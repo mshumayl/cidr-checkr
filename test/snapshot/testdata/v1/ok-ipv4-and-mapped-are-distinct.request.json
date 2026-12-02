@@ -1,0 +1,1 @@
+{"method":"POST","path":"/api/v1/analyze","body":"{\"cidrs\":[\"10.0.0.0/8\",\"::ffff:10.0.0.0/104\"]}"}

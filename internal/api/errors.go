@@ -16,14 +16,18 @@ const (
 	codeTooFewCIDRs      errorCode = "too_few_cidrs"
 	codeTooManyCIDRs     errorCode = "too_many_cidrs"
 	codeInvalidCIDR      errorCode = "invalid_cidr"
+	codeDuplicateCIDR    errorCode = "duplicate_cidr"
+	codeTooManyOverlaps  errorCode = "too_many_overlaps"
 	codeMethodNotAllowed errorCode = "method_not_allowed"
 	codeInternal         errorCode = "internal_error"
 )
 
 func (c errorCode) status() int {
 	switch c {
-	case codeInvalidJSON, codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR:
+	case codeInvalidJSON, codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR, codeDuplicateCIDR:
 		return http.StatusBadRequest
+	case codeTooManyOverlaps:
+		return http.StatusUnprocessableEntity
 	case codeMethodNotAllowed:
 		return http.StatusMethodNotAllowed
 	case codeBodyTooLarge:
@@ -50,7 +54,7 @@ func (e *requestError) legacyText() string {
 		return "Invalid request payload"
 	case codeBodyTooLarge:
 		return "Request body too large"
-	case codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR:
+	case codeTooFewCIDRs, codeTooManyCIDRs, codeInvalidCIDR, codeDuplicateCIDR, codeTooManyOverlaps:
 		return "invalid input: " + e.message
 	case codeMethodNotAllowed:
 		return "Method not allowed"

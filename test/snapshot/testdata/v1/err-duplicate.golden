@@ -1,0 +1,12 @@
+HTTP 400
+Content-Length: 164
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "error": {
+    "code": "duplicate_cidr",
+    "message": "CIDR \"10.0.0.0/24\" at index 2 is the same block as \"10.0.0.0/24\" at index 0 (10.0.0.0/24)",
+    "input": "10.0.0.0/24"
+  }
+}

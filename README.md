@@ -45,6 +45,7 @@ The server starts on http://localhost:8080. Configuration (flags take precedence
 | `-port` | `PORT` | `8080` | Port to listen on (`0` picks a free port) |
 | `-max-body-bytes` | | `1048576` | Largest accepted request body |
 | `-max-cidrs` | | `10000` | Most CIDRs accepted in one request (at least 2) |
+| `-max-overlaps` | | `100000` | Most overlaps one response may report; more returns `422` |
 
 Invalid configuration, or a port already in use, stops the server at startup with a clear error and exit status 1.
 
@@ -53,7 +54,7 @@ Invalid configuration, or a port already in use, stops the server at startup wit
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/analyze` | Analyze CIDRs; errors use the JSON format below |
-| `POST /api/analyze-cidrs` | Legacy route: same analysis, plain-text errors. Kept unchanged for existing clients |
+| `POST /api/analyze-cidrs` | Legacy route: same analysis, plain-text errors. Kept for existing clients; it also rejects duplicates (`400`) and too many overlaps (`422`) |
 | `GET /healthz` | Returns `{"status":"ok"}` while the server is up |
 
 _Analyze CIDRs_
@@ -105,7 +106,8 @@ Notes:
 - `overlap_hosts` counts every address in the overlapping range, so compare it with `total_addresses`.
 - `cidr1`/`cidr2` echo your input exactly. CIDRs with host bits set (e.g. `10.0.0.5/8`) are treated as their network (`10.0.0.0/8`) and reported in `warnings`.
 - IPv4 and IPv6 ranges never overlap each other.
-- Invalid input (unparseable CIDR, fewer than 2 or more than `-max-cidrs` CIDRs) returns `400`. Bodies over `-max-body-bytes` return `413`.
+- Duplicate CIDRs are rejected with `400`. A duplicate is the same block after host bits are cleared, so `10.0.0.5/8` duplicates `10.0.0.0/8`.
+- Invalid input (unparseable CIDR, duplicates, fewer than 2 or more than `-max-cidrs` CIDRs) returns `400`. Bodies over `-max-body-bytes` return `413`. Input whose overlaps exceed `-max-overlaps` returns `422`.
 
 Errors from `/api/v1/analyze` are JSON:
 ```json
@@ -117,7 +119,7 @@ Errors from `/api/v1/analyze` are JSON:
   }
 }
 ```
-`code` is one of `invalid_json`, `body_too_large`, `too_few_cidrs`, `too_many_cidrs`, `invalid_cidr`, `method_not_allowed` or `internal_error`. `input` is present only for `invalid_cidr`.
+`code` is one of `invalid_json`, `body_too_large`, `too_few_cidrs`, `too_many_cidrs`, `invalid_cidr`, `duplicate_cidr`, `too_many_overlaps`, `method_not_allowed` or `internal_error`. `input` is present only for `invalid_cidr` and `duplicate_cidr`.
 
 ## Using the Go library
 
