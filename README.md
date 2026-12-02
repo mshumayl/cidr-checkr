@@ -35,14 +35,29 @@ go build ./...
 
 3. Run the server:
 ```bash
-go run cmd/api/main.go
+go run ./cmd/api
 ```
 
-The server will start on http://localhost:8080. Set the `PORT` environment variable to listen on a different port.
+The server starts on http://localhost:8080. Configuration (flags take precedence over the environment):
+
+| Flag | Environment | Default | Meaning |
+|---|---|---|---|
+| `-port` | `PORT` | `8080` | Port to listen on (`0` picks a free port) |
+| `-max-body-bytes` | | `1048576` | Largest accepted request body |
+| `-max-cidrs` | | `10000` | Most CIDRs accepted in one request (at least 2) |
+
+Invalid configuration, or a port already in use, stops the server at startup with a clear error and exit status 1.
 
 ## API Endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/analyze` | Analyze CIDRs; errors use the JSON format below |
+| `POST /api/analyze-cidrs` | Legacy route: same analysis, plain-text errors. Kept unchanged for existing clients |
+| `GET /healthz` | Returns `{"status":"ok"}` while the server is up |
+
 _Analyze CIDRs_
-Endpoint: `/api/analyze-cidrs`
+Endpoint: `/api/v1/analyze` (or the legacy `/api/analyze-cidrs`)
 Method: `POST`
 Description: Analyzes a list of CIDRs and returns details about each CIDR and any overlaps.
 
@@ -90,30 +105,64 @@ Notes:
 - `overlap_hosts` counts every address in the overlapping range, so compare it with `total_addresses`.
 - `cidr1`/`cidr2` echo your input exactly. CIDRs with host bits set (e.g. `10.0.0.5/8`) are treated as their network (`10.0.0.0/8`) and reported in `warnings`.
 - IPv4 and IPv6 ranges never overlap each other.
-- Invalid input (unparseable CIDR, fewer than 2 or more than 10,000 CIDRs) returns `400`. Bodies over 1 MiB return `413`.
+- Invalid input (unparseable CIDR, fewer than 2 or more than `-max-cidrs` CIDRs) returns `400`. Bodies over `-max-body-bytes` return `413`.
 
-## Running Tests
-To run the unit tests, use the following command:
-```bash
-go test ./...
+Errors from `/api/v1/analyze` are JSON:
+```json
+{
+  "error": {
+    "code": "invalid_cidr",
+    "message": "failed to parse CIDR \"bad\": netip.ParsePrefix(\"bad\"): no '/'",
+    "input": "bad"
+  }
+}
 ```
+`code` is one of `invalid_json`, `body_too_large`, `too_few_cidrs`, `too_many_cidrs`, `invalid_cidr`, `method_not_allowed` or `internal_error`. `input` is present only for `invalid_cidr`.
+
+## Using the Go library
+
+The analysis is available as an importable package with no HTTP dependencies:
+
+```go
+import "github.com/mshumayl/cidr-checkr/cidr"
+
+a, _, err := cidr.Parse("10.0.0.0/8")
+// handle err (a *cidr.ParseError)
+b, _, _ := cidr.Parse("10.1.0.0/16")
+
+blocks := []cidr.Block{a, b}
+for _, o := range cidr.Overlaps(blocks) {
+	fmt.Printf("%v contains %v\n", blocks[o.A], blocks[o.B]) // 10.0.0.0/8 contains 10.1.0.0/16
+}
+```
+
+See the package documentation (`go doc github.com/mshumayl/cidr-checkr/cidr`) for details.
+
+## Development
+
+`make check` runs everything CI runs: a ban on `//nolint` suppressions, a `go.mod` tidiness check, [golangci-lint](https://golangci-lint.run) (`make tools` installs the pinned version), race-enabled tests and `govulncheck`. The rules and the reasoning behind them are in [`.golangci.yml`](.golangci.yml) and issue #5.
+
+Other targets: `make fmt`, `make fuzz` (fuzzes the overlap algorithm against a brute-force version), `make bench`.
+
+### HTTP snapshot tests
+`test/snapshot` builds and runs the real server and compares every response with a golden file in `test/snapshot/testdata/<suite>/`. To add a case, add a `<name>.request.json` and generate its golden with:
+```bash
+UPDATE_SNAPSHOTS=1 go test ./test/snapshot
+```
+On pull requests, CI also runs the `legacy` suite against a build of the base branch, which proves the legacy route did not change. A PR that changes legacy behaviour on purpose needs the `api-change` label.
 
 ## Project Structure
 ```
 cidr-checkr/
-├── cmd/
-│   └── api/
-│       └── main.go          # Entry point for the REST API server
+├── cidr/            # Importable library: Block, Parse, Overlaps (no HTTP, JSON or logging)
 ├── internal/
-│   ├── handlers/
-│   │   ├── handlers.go      # HTTP handlers for the API
-│   │   └── handlers_test.go # Unit tests for the handlers
-│   ├── models/
-│   │   └── models.go        # Data models for the application
-│   └── service/
-│       ├── analyzer.go      # Core logic for CIDR analysis
-│       └── analyzer_test.go # Unit tests for the analyzer
-└── go.mod                   # Go module file
+│   └── api/         # HTTP server: routes, wire formats, error mapping, middleware
+├── cmd/
+│   └── api/         # Server entry point: config, startup, graceful shutdown
+├── test/
+│   └── snapshot/    # Black-box HTTP snapshot tests and golden files
+├── .golangci.yml    # Lint rules
+└── Makefile         # make check runs every CI check
 ```
 
 ## Contributing

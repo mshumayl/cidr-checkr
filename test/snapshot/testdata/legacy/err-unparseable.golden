@@ -1,0 +1,6 @@
+HTTP 400
+Content-Length: 76
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+
+invalid input: failed to parse CIDR "bad": netip.ParsePrefix("bad"): no '/'

@@ -1,0 +1,12 @@
+HTTP 405
+Allow: POST
+Content-Length: 85
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "error": {
+    "code": "method_not_allowed",
+    "message": "method PUT not allowed; use POST"
+  }
+}

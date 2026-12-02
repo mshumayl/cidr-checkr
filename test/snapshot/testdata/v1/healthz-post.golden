@@ -1,0 +1,7 @@
+HTTP 405
+Allow: GET, HEAD
+Content-Length: 19
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+
+Method Not Allowed

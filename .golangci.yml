@@ -1,0 +1,144 @@
+# Lint rules for cidr-checkr. See issue #5 for the reasoning behind each one.
+# Suppressions (//nolint) are not allowed: CI fails on any. Fix the code, or
+# change a rule here for every file, never for one line.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - containedctx
+    - cyclop
+    - depguard
+    - errcheck
+    - errname
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gochecknoglobals
+    - gochecknoinits
+    - gocognit
+    - govet
+    - ineffassign
+    - interfacebloat
+    - intrange
+    - ireturn
+    - modernize
+    - nakedret
+    - noctx
+    - nonamedreturns
+    - paralleltest
+    - revive
+    - sloglint
+    - staticcheck
+    - testpackage
+    - thelper
+    - tparallel
+    - unparam
+    - unused
+    - usestdlibvars
+
+  settings:
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
+    nakedret:
+      max-func-lines: 0
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # optimises memory layout at the cost of readable field order
+        - shadow # `if err := ...` shadowing is idiomatic Go
+    sloglint:
+      no-global: all
+      context: all
+      static-msg: true
+      attr-only: true
+      key-naming-case: snake
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: early-return
+        - name: empty-block
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: exported
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: use-any
+        - name: var-declaration
+        - name: var-naming
+    depguard:
+      rules:
+        # The library stays free of transport, encoding and logging concerns.
+        library:
+          files: ["**/cidr/*.go"]
+          deny:
+            - pkg: net/http
+              desc: the cidr package must not depend on HTTP; put it in internal/api
+            - pkg: encoding/json
+              desc: wire formats belong in internal/api
+            - pkg: log
+              desc: libraries return errors; main decides what to log
+            - pkg: log/slog
+              desc: libraries return errors; main decides what to log
+            - pkg: github.com/mshumayl/cidr-checkr/internal
+              desc: the public library must not depend on internal packages
+        # Third-party modules are opt-in. Production code uses only the standard library.
+        production:
+          files: ["$all", "!$test"]
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/mshumayl/cidr-checkr
+        tests:
+          files: ["$test"]
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/mshumayl/cidr-checkr
+            - github.com/google/go-cmp
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: return an error or log with slog
+        - pattern: ^print(ln)?$
+          msg: return an error or log with slog
+        - pattern: ^reflect\.DeepEqual$
+          msg: use cmp.Diff, which explains the difference
+        - pattern: ^panic$
+          msg: the cidr library returns errors instead of panicking
+
+  exclusions:
+    rules:
+      # The panic ban applies to the library only; net/http requires
+      # middleware to re-raise http.ErrAbortHandler.
+      - path-except: ^cidr/
+        linters: [forbidigo]
+        text: "use of `panic` forbidden"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/mshumayl/cidr-checkr

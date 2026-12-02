@@ -1,0 +1,12 @@
+HTTP 400
+Content-Length: 125
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "error": {
+    "code": "invalid_cidr",
+    "message": "failed to parse CIDR \"bad\": netip.ParsePrefix(\"bad\"): no '/'",
+    "input": "bad"
+  }
+}

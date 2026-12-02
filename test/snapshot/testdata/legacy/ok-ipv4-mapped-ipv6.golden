@@ -1,0 +1,25 @@
+HTTP 200
+Content-Length: 320
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "cidr_details": [
+    {
+      "cidr": "::ffff:10.0.0.0/104",
+      "first_ip": "::ffff:10.0.0.0",
+      "last_ip": "::ffff:10.255.255.255",
+      "total_hosts": 16777216,
+      "total_addresses": 16777216
+    },
+    {
+      "cidr": "10.0.0.0/8",
+      "first_ip": "10.0.0.0",
+      "last_ip": "10.255.255.255",
+      "total_hosts": 16777214,
+      "total_addresses": 16777216
+    }
+  ],
+  "overlaps": [],
+  "has_collision": false
+}
