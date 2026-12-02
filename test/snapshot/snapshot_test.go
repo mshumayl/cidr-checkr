@@ -151,10 +151,10 @@ func do(t *testing.T, baseURL, method, path, body string) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "HTTP %d\n", resp.StatusCode)
-	// Every header except Date, which varies, and Content-Length, which the
-	// body pins.
+	// Every header except Date, which varies. Content-Length is kept because
+	// a HEAD response has no body to pin it.
 	for _, h := range slices.Sorted(maps.Keys(resp.Header)) {
-		if h == "Date" || h == "Content-Length" {
+		if h == "Date" {
 			continue
 		}
 		for _, v := range resp.Header[h] {
@@ -166,10 +166,13 @@ func do(t *testing.T, baseURL, method, path, body string) string {
 	return b.String()
 }
 
+// indentedMarker precedes a body that goldenBody has indented.
+const indentedMarker = "# body is compact JSON plus a newline, shown indented\n"
+
 // goldenBody indents a JSON body for readable golden files, but only when the
-// body is exactly its compact form plus a newline. The compact form can be
-// rebuilt from the indented one, so the golden still pins every byte; any
-// other body is stored as is.
+// body is exactly its compact form plus a newline, and then marks it. The
+// compact form can be rebuilt from the indented one, and the marker separates
+// indented bodies from raw ones, so the golden pins every byte.
 func goldenBody(contentType string, body []byte) string {
 	if !strings.HasPrefix(contentType, "application/json") {
 		return string(body)
@@ -178,10 +181,10 @@ func goldenBody(contentType string, body []byte) string {
 	if json.Compact(&compact, body) != nil || compact.String()+"\n" != string(body) {
 		return string(body)
 	}
-	if err := json.Indent(&indented, body, "", "  "); err != nil {
+	if err := json.Indent(&indented, compact.Bytes(), "", "  "); err != nil {
 		return string(body)
 	}
-	return indented.String() + "\n"
+	return indentedMarker + indented.String() + "\n"
 }
 
 func selectedSuites() ([]string, error) {

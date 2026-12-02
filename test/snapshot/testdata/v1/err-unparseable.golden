@@ -1,6 +1,8 @@
 HTTP 400
+Content-Length: 125
 Content-Type: application/json
 
+# body is compact JSON plus a newline, shown indented
 {
   "error": {
     "code": "invalid_cidr",
@@ -8,4 +10,3 @@ Content-Type: application/json
     "input": "bad"
   }
 }
-

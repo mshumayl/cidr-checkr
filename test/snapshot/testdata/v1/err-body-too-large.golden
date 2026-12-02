@@ -1,10 +1,11 @@
 HTTP 413
+Content-Length: 71
 Content-Type: application/json
 
+# body is compact JSON plus a newline, shown indented
 {
   "error": {
     "code": "body_too_large",
     "message": "request body too large"
   }
 }
-

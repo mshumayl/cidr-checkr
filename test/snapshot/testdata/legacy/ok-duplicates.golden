@@ -1,6 +1,8 @@
 HTTP 200
+Content-Length: 695
 Content-Type: application/json
 
+# body is compact JSON plus a newline, shown indented
 {
   "cidr_details": [
     {
@@ -47,4 +49,3 @@ Content-Type: application/json
   ],
   "has_collision": true
 }
-

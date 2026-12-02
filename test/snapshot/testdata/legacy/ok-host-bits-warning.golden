@@ -1,6 +1,8 @@
 HTTP 200
+Content-Length: 709
 Content-Type: application/json
 
+# body is compact JSON plus a newline, shown indented
 {
   "cidr_details": [
     {
@@ -39,4 +41,3 @@ Content-Type: application/json
     "CIDR \"2001:db8::1/64\" has host bits set; treated as 2001:db8::/64"
   ]
 }
-

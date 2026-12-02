@@ -1,7 +1,8 @@
 HTTP 200
+Content-Length: 16
 Content-Type: application/json
 
+# body is compact JSON plus a newline, shown indented
 {
   "status": "ok"
 }
-

@@ -83,17 +83,13 @@ jobs:
     - name: Check out base branch
       run: git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
 
-    - name: No legacy case removed
-      run: |
-        dir=test/snapshot/testdata/legacy
-        removed=$(comm -23 \
-          <(git ls-tree -r --name-only "origin/${{ github.base_ref }}" -- "$dir" | sort) \
-          <(git ls-tree -r --name-only HEAD -- "$dir" | sort))
-        if [ -n "$removed" ]; then
-          echo "::error::Legacy snapshot files removed without the api-change label:"
-          echo "$removed"
-          exit 1
-        fi
+    - name: No legacy case removed or changed
+      # Added cases are fine; deleting, editing or renaming one could hide a
+      # behaviour change from the run against base below.
+      run: >-
+        git diff --exit-code --name-status --diff-filter=DMR
+        "origin/${{ github.base_ref }}" HEAD
+        -- 'test/snapshot/testdata/legacy/*.request.json'
 
     - name: Run legacy snapshots against base
       run: go test -count=1 -v ./test/snapshot
