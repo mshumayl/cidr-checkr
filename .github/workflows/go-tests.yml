@@ -64,9 +64,12 @@ jobs:
     - name: Fuzz
       run: make fuzz FUZZTIME=60s
 
-  # Runs this PR's legacy snapshots against a build of the base branch. Passing
-  # here and in `make check` proves the legacy API behaves identically. A PR that
-  # changes legacy behaviour on purpose must carry the `api-change` label.
+  # Proves the legacy API behaves identically, in both directions:
+  # - this PR's legacy snapshots pass against a build of the base branch;
+  # - the base branch's snapshots, run by the base branch's own harness, pass
+  #   against this PR's build, so editing the harness can't hide a change.
+  # A PR that changes legacy behaviour (or the golden format) on purpose must
+  # carry the `api-change` label, which skips this job.
   legacy-snapshots-vs-base:
     name: Legacy API unchanged vs base branch
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'api-change')
@@ -84,17 +87,31 @@ jobs:
       run: git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
 
     - name: No legacy case removed or changed
-      # Added cases are fine; deleting, editing or renaming one could hide a
-      # behaviour change from the run against base below.
-      run: >-
-        git diff --exit-code --name-status --diff-filter=DMR
-        "origin/${{ github.base_ref }}" HEAD
-        -- 'test/snapshot/testdata/legacy/*.request.json'
+      # Added cases are fine. Anything else (deleted, edited, renamed, turned
+      # into a symlink) could hide a behaviour change from the runs below.
+      run: |
+        if ! git diff --exit-code --name-status --diff-filter=a \
+            "origin/${{ github.base_ref }}" HEAD -- 'test/snapshot/testdata/legacy/*.request.json'; then
+          echo "::error::Existing legacy snapshot requests may only be added to. If this PR changes the legacy API on purpose, add the api-change label."
+          exit 1
+        fi
 
-    - name: Run legacy snapshots against base
+    - name: This PR's legacy snapshots against the base build
       run: go test -count=1 -v ./test/snapshot
       env:
         SNAPSHOT_SRC: ${{ runner.temp }}/base
+        SNAPSHOT_SUITES: legacy
+
+    - name: Base branch's legacy snapshots against this PR's build
+      working-directory: ${{ runner.temp }}/base
+      run: |
+        if [ ! -d test/snapshot/testdata/legacy ]; then
+          echo "The base branch has no snapshot harness yet; skipping."
+          exit 0
+        fi
+        go test -count=1 -v ./test/snapshot
+      env:
+        SNAPSHOT_SRC: ${{ github.workspace }}
         SNAPSHOT_SUITES: legacy
 
   every-commit:
