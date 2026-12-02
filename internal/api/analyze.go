@@ -67,6 +67,12 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 	}
 
 	pairs := cidr.Overlaps(blocks)
+	if len(pairs) > s.cfg.MaxOverlaps {
+		return analyzeResponse{}, &requestError{
+			code:    codeTooManyOverlaps,
+			message: fmt.Sprintf("the CIDRs overlap in %d pairs, more than the %d one response may report", len(pairs), s.cfg.MaxOverlaps),
+		}
+	}
 	resp.Overlaps = make([]overlap, len(pairs))
 	for i, p := range pairs {
 		shared := blocks[p.B] // blocks[p.A] contains blocks[p.B]
@@ -111,8 +117,9 @@ func (s *Server) decodeRequest(r *http.Request) (analyzeRequest, error) {
 //
 // Duplicate blocks are rejected because n copies of one block would produce
 // n(n-1)/2 overlaps. Without duplicates, overlapping blocks are strictly
-// nested, so each block overlaps at most 128 others and the response stays
-// linear in the input.
+// nested, so each block is contained by at most 128 others and there are at
+// most 128n overlaps. That is still too many to report at large n, so
+// [Config.MaxOverlaps] caps the total.
 func parseBlocks(inputs []string) ([]cidr.Block, []string, error) {
 	blocks := make([]cidr.Block, len(inputs))
 	var warnings []string

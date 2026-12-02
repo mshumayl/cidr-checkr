@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,9 +24,10 @@ func TestNewServerRejectsBadConfig(t *testing.T) {
 		logger *slog.Logger
 		want   string
 	}{
-		{"zero body limit", api.Config{MaxBodyBytes: 0, MaxCIDRs: 10}, logger, "max body bytes"},
-		{"negative body limit", api.Config{MaxBodyBytes: -1, MaxCIDRs: 10}, logger, "max body bytes"},
-		{"CIDR limit below two", api.Config{MaxBodyBytes: 1, MaxCIDRs: 1}, logger, "max CIDRs"},
+		{"zero body limit", api.Config{MaxBodyBytes: 0, MaxCIDRs: 10, MaxOverlaps: 1}, logger, "max body bytes"},
+		{"negative body limit", api.Config{MaxBodyBytes: -1, MaxCIDRs: 10, MaxOverlaps: 1}, logger, "max body bytes"},
+		{"CIDR limit below two", api.Config{MaxBodyBytes: 1, MaxCIDRs: 1, MaxOverlaps: 1}, logger, "max CIDRs"},
+		{"zero overlap limit", api.Config{MaxBodyBytes: 1, MaxCIDRs: 2, MaxOverlaps: 0}, logger, "max overlaps"},
 		{"nil logger", api.DefaultConfig(), nil, "nil logger"},
 	}
 	for _, tt := range tests {
@@ -44,7 +47,7 @@ func TestNewServerRejectsBadConfig(t *testing.T) {
 func TestConfigLimitsApply(t *testing.T) {
 	t.Parallel()
 
-	srv, err := api.NewServer(api.Config{MaxBodyBytes: 64, MaxCIDRs: 2}, slog.New(slog.DiscardHandler))
+	srv, err := api.NewServer(api.Config{MaxBodyBytes: 128, MaxCIDRs: 3, MaxOverlaps: 1}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +55,10 @@ func TestConfigLimitsApply(t *testing.T) {
 		name, body string
 		want       int
 	}{
-		{"within limits", `{"cidrs":["10.0.0.0/8","11.0.0.0/8"]}`, http.StatusOK},
-		{"too many CIDRs", `{"cidrs":["10.0.0.0/8","11.0.0.0/8","12.0.0.0/8"]}`, http.StatusBadRequest},
-		{"body over limit", `{"cidrs":["10.0.0.0/8","11.0.0.0/8"],"pad":"` + strings.Repeat("x", 64) + `"}`, http.StatusRequestEntityTooLarge},
+		{"within limits", `{"cidrs":["10.0.0.0/8","10.0.0.0/9","11.0.0.0/8"]}`, http.StatusOK},
+		{"too many CIDRs", `{"cidrs":["10.0.0.0/8","11.0.0.0/8","12.0.0.0/8","13.0.0.0/8"]}`, http.StatusBadRequest},
+		{"too many overlaps", `{"cidrs":["10.0.0.0/8","10.0.0.0/9","10.0.0.0/10"]}`, http.StatusUnprocessableEntity},
+		{"body over limit", `{"cidrs":["10.0.0.0/8","11.0.0.0/8"],"pad":"` + strings.Repeat("x", 128) + `"}`, http.StatusRequestEntityTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -65,6 +69,38 @@ func TestConfigLimitsApply(t *testing.T) {
 				t.Errorf("status = %d, want %d; body %q", w.Code, tt.want, w.Body)
 			}
 		})
+	}
+}
+
+// TestDefaultLimitsBoundWorstCase sends the largest overlap count the default
+// limits admit: a 115-block nested IPv6 chain plus distinct /128 leaves inside
+// its innermost block, so every leaf has 115 ancestors. Without the overlap cap
+// this produced a response of about 185 MB.
+func TestDefaultLimitsBoundWorstCase(t *testing.T) {
+	t.Parallel()
+
+	cfg := api.DefaultConfig()
+	srv, err := api.NewServer(cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const chain = 115
+	cidrs := make([]string, 0, cfg.MaxCIDRs)
+	for bits := range chain {
+		cidrs = append(cidrs, fmt.Sprintf("::/%d", bits))
+	}
+	for i := 0; len(cidrs) < cfg.MaxCIDRs; i++ {
+		cidrs = append(cidrs, fmt.Sprintf("::%x/128", i))
+	}
+	body, err := json.Marshal(map[string][]string{"cidrs": cidrs})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/analyze", bytes.NewReader(body)))
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"too_many_overlaps"`) {
+		t.Errorf("status = %d, body %.200q; want 422 too_many_overlaps", w.Code, w.Body)
 	}
 }
 
