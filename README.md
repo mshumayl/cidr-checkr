@@ -54,7 +54,7 @@ Invalid configuration, or a port already in use, stops the server at startup wit
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/analyze` | Analyze CIDRs; errors use the JSON format below |
-| `POST /api/analyze-cidrs` | Legacy route: same analysis, plain-text errors. Kept unchanged for existing clients |
+| `POST /api/analyze-cidrs` | Legacy route: same analysis, plain-text errors. Kept for existing clients; it also rejects duplicates (`400`) and too many overlaps (`422`) |
 | `GET /healthz` | Returns `{"status":"ok"}` while the server is up |
 
 _Analyze CIDRs_

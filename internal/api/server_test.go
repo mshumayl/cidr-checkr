@@ -72,10 +72,10 @@ func TestConfigLimitsApply(t *testing.T) {
 	}
 }
 
-// TestDefaultLimitsBoundWorstCase sends the largest overlap count the default
-// limits admit: a 115-block nested IPv6 chain plus distinct /128 leaves inside
-// its innermost block, so every leaf has 115 ancestors. Without the overlap cap
-// this produced a response of about 185 MB.
+// TestDefaultLimitsBoundWorstCase sends an overlap-heavy request that fits the
+// default limits: a 115-block nested IPv6 chain plus distinct /128 leaves inside
+// its innermost block, so every leaf has 115 ancestors (over 1.1M overlaps).
+// Without the overlap cap this produced a response of about 185 MB.
 func TestDefaultLimitsBoundWorstCase(t *testing.T) {
 	t.Parallel()
 

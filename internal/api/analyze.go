@@ -52,6 +52,15 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 		return analyzeResponse{}, err
 	}
 
+	// Check the cap before building any of the response.
+	pairs := cidr.Overlaps(blocks)
+	if len(pairs) > s.cfg.MaxOverlaps {
+		return analyzeResponse{}, &requestError{
+			code:    codeTooManyOverlaps,
+			message: fmt.Sprintf("the CIDRs overlap in %d pairs, more than the %d one response may report", len(pairs), s.cfg.MaxOverlaps),
+		}
+	}
+
 	resp := analyzeResponse{
 		CIDRDetails: make([]cidrDetail, len(blocks)),
 		Warnings:    warnings,
@@ -66,13 +75,6 @@ func (s *Server) analyze(r *http.Request) (analyzeResponse, error) {
 		}
 	}
 
-	pairs := cidr.Overlaps(blocks)
-	if len(pairs) > s.cfg.MaxOverlaps {
-		return analyzeResponse{}, &requestError{
-			code:    codeTooManyOverlaps,
-			message: fmt.Sprintf("the CIDRs overlap in %d pairs, more than the %d one response may report", len(pairs), s.cfg.MaxOverlaps),
-		}
-	}
 	resp.Overlaps = make([]overlap, len(pairs))
 	for i, p := range pairs {
 		shared := blocks[p.B] // blocks[p.A] contains blocks[p.B]

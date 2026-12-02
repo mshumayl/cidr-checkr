@@ -1,0 +1,11 @@
+HTTP 422
+Content-Length: 131
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "error": {
+    "code": "too_many_overlaps",
+    "message": "the CIDRs overlap in 119922 pairs, more than the 100000 one response may report"
+  }
+}
