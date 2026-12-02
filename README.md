@@ -105,7 +105,8 @@ Notes:
 - `overlap_hosts` counts every address in the overlapping range, so compare it with `total_addresses`.
 - `cidr1`/`cidr2` echo your input exactly. CIDRs with host bits set (e.g. `10.0.0.5/8`) are treated as their network (`10.0.0.0/8`) and reported in `warnings`.
 - IPv4 and IPv6 ranges never overlap each other.
-- Invalid input (unparseable CIDR, fewer than 2 or more than `-max-cidrs` CIDRs) returns `400`. Bodies over `-max-body-bytes` return `413`.
+- Duplicate CIDRs are rejected with `400`. A duplicate is the same block after host bits are cleared, so `10.0.0.5/8` duplicates `10.0.0.0/8`.
+- Invalid input (unparseable CIDR, duplicates, fewer than 2 or more than `-max-cidrs` CIDRs) returns `400`. Bodies over `-max-body-bytes` return `413`.
 
 Errors from `/api/v1/analyze` are JSON:
 ```json
@@ -117,7 +118,7 @@ Errors from `/api/v1/analyze` are JSON:
   }
 }
 ```
-`code` is one of `invalid_json`, `body_too_large`, `too_few_cidrs`, `too_many_cidrs`, `invalid_cidr`, `method_not_allowed` or `internal_error`. `input` is present only for `invalid_cidr`.
+`code` is one of `invalid_json`, `body_too_large`, `too_few_cidrs`, `too_many_cidrs`, `invalid_cidr`, `duplicate_cidr`, `method_not_allowed` or `internal_error`. `input` is present only for `invalid_cidr` and `duplicate_cidr`.
 
 ## Using the Go library
 

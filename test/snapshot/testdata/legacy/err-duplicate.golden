@@ -1,0 +1,6 @@
+HTTP 400
+Content-Length: 105
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+
+invalid input: CIDR "10.0.0.0/24" at index 2 is the same block as "10.0.0.0/24" at index 0 (10.0.0.0/24)

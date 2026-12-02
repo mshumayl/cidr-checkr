@@ -1,0 +1,1 @@
+{"method":"POST","path":"/api/v1/analyze","body":"{\"cidrs\":[\"2001:db8::/32\",\"2001:db8::1/32\"]}"}
