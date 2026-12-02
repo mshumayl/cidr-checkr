@@ -60,8 +60,9 @@ type nestedChain struct {
 // overlap formula above wouldn't hold: the innermost block, ::/(depth-1),
 // must hold every leaf, and a /128 chain block would duplicate leaf ::.
 func (c nestedChain) cidrs() ([]string, error) {
-	if c.Depth < 0 || c.Depth > 128 || c.Leaves < 0 {
-		return nil, fmt.Errorf("nested_chain: need 0 <= depth <= 128 and leaves >= 0, got %+v", c)
+	if c.Depth < 0 || c.Depth > 128 || c.Leaves < 0 || c.Leaves > 1<<16 {
+		// Leaves are written as ::<hex>/128, which has room for 16 bits.
+		return nil, fmt.Errorf("nested_chain: need 0 <= depth <= 128 and 0 <= leaves <= 65536, got %+v", c)
 	}
 	if c.Depth > 0 && 129-c.Depth < 63 && uint64(c.Leaves) > uint64(1)<<(129-c.Depth) {
 		return nil, fmt.Errorf("nested_chain: ::/%d holds only %d leaves, got %d", c.Depth-1, uint64(1)<<(129-c.Depth), c.Leaves)
