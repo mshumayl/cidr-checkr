@@ -171,12 +171,8 @@ func parseCheckArgs(args []string) (checkArgs, error) {
 	fileSet := false
 	fs.Visit(func(f *flag.Flag) { fileSet = fileSet || f.Name == "f" })
 
-	// A CIDR never starts with "-", so this is a flag after the CIDRs, which
-	// the flag package would otherwise treat as a CIDR.
-	for _, a := range fs.Args() {
-		if strings.HasPrefix(a, "-") {
-			return checkArgs{}, usageErrorf("flags must come before the CIDRs; got %q after them", a)
-		}
+	if err := checkPositional(fs.Args()); err != nil {
+		return checkArgs{}, err
 	}
 	switch {
 	case fileSet && *file == "":
@@ -185,6 +181,21 @@ func parseCheckArgs(args []string) (checkArgs, error) {
 		return checkArgs{}, usageErrorf("give CIDRs as arguments or with -f, not both")
 	}
 	return checkArgs{cidrs: fs.Args(), file: *file}, nil
+}
+
+// checkPositional rejects arguments that can't be CIDRs because they start
+// with "-": a flag after the CIDRs, which the flag package would otherwise
+// treat as a CIDR, or a bare "-" meant as stdin.
+func checkPositional(args []string) error {
+	for _, a := range args {
+		if a == "-" {
+			return usageErrorf(`use -f - to read stdin, or give no arguments`)
+		}
+		if strings.HasPrefix(a, "-") {
+			return usageErrorf("flags must come before the CIDRs; got %q after them", a)
+		}
+	}
+	return nil
 }
 
 // readEntries collects CIDRs from the arguments, the -f file, or stdin.
@@ -202,7 +213,7 @@ func readEntries(args []string, stdin io.Reader) ([]entry, error) {
 		return entries, nil
 	case ca.file == "" || ca.file == "-":
 		if isTerminal(stdin) {
-			return nil, usageErrorf("no CIDRs given, and stdin is a terminal")
+			return nil, usageErrorf("no CIDRs given, and stdin is a terminal or device, not piped input")
 		}
 		return readLines(stdin, "stdin")
 	default:
@@ -244,7 +255,7 @@ func readLines(r io.Reader, name string) ([]entry, error) {
 		}
 	}
 	if err := sc.Err(); errors.Is(err, bufio.ErrTooLong) {
-		return nil, fmt.Errorf("%s:%d: line is longer than %d bytes", name, line+1, bufio.MaxScanTokenSize)
+		return nil, fmt.Errorf("%s:%d: line is %d bytes or longer", name, line+1, bufio.MaxScanTokenSize)
 	} else if err != nil {
 		return nil, fmt.Errorf("read %s: %w", name, err)
 	}

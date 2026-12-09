@@ -84,9 +84,9 @@ func TestRun(t *testing.T) {
 		{
 			name:       "a line over the scanner limit",
 			args:       []string{"check"},
-			stdin:      "10.0.0.0/8\n" + strings.Repeat("x", 70_000) + "\n",
+			stdin:      "10.0.0.0/8\n" + strings.Repeat("x", 65_536) + "\n",
 			wantStatus: exitError,
-			wantErr:    "cidr-checkr: stdin:2: line is longer than 65536 bytes\n",
+			wantErr:    "cidr-checkr: stdin:2: line is 65536 bytes or longer\n",
 		},
 		{
 			name:       "empty input",
@@ -106,6 +106,12 @@ func TestRun(t *testing.T) {
 			args:       []string{"check", "10.0.0.0/8", "-f", "x"},
 			wantStatus: exitError,
 			wantErr:    usageErr(`flags must come before the CIDRs; got "-f" after them`),
+		},
+		{
+			name:       "a bare - argument",
+			args:       []string{"check", "-"},
+			wantStatus: exitError,
+			wantErr:    usageErr("use -f - to read stdin, or give no arguments"),
 		},
 		{
 			name:       "-f with an empty name",
@@ -159,7 +165,7 @@ func TestRunRejectsCharDeviceStdin(t *testing.T) {
 	t.Cleanup(func() { _ = devNull.Close() })
 	var stdout, stderr strings.Builder
 	status := run([]string{"check"}, devNull, &stdout, &stderr)
-	if want := "cidr-checkr: no CIDRs given, and stdin is a terminal\n\n" + usage; status != exitError || stderr.String() != want {
+	if want := "cidr-checkr: no CIDRs given, and stdin is a terminal or device, not piped input\n\n" + usage; status != exitError || stderr.String() != want {
 		t.Errorf("status = %d, stderr %q; want %d and %q", status, stderr.String(), exitError, want)
 	}
 }

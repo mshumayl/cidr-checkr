@@ -51,10 +51,10 @@ hooks:
 	if [ -e "$$hook" ] && ! grep -q '$(PRE_PUSH_MARKER)' "$$hook"; then \
 		echo "error: $$hook exists and wasn't written by make hooks; merge it by hand"; exit 1; \
 	fi; \
-	mkdir -p "$$dir" && \
-	printf '#!/bin/sh\n# $(PRE_PUSH_MARKER): run every CI check before pushing.\nexec make check\n' > "$$hook" && \
-	chmod +x "$$hook" && echo "installed $$hook"; \
 	custom="$$(git config core.hooksPath)"; \
 	if [ -n "$$custom" ]; then \
 		echo "warning: git uses the hooks in $$custom; this hook runs only if $$custom/pre-push hands off to $$hook"; \
-	fi
+	fi; \
+	mkdir -p "$$dir" && \
+	printf '#!/bin/sh\n# $(PRE_PUSH_MARKER): run every CI check before pushing.\nexec make check\n' > "$$hook" && \
+	chmod +x "$$hook" && echo "installed $$hook"
