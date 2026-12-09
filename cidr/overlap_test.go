@@ -26,6 +26,11 @@ func TestNest(t *testing.T) {
 			want:   []cidr.Nesting{{Parent: 2, Depth: 2}, none, {Parent: 1, Depth: 1}},
 		},
 		{
+			name:   "same start, narrower listed first",
+			blocks: []string{"10.0.0.0/24", "10.0.0.0/16", "10.0.0.0/8"},
+			want:   []cidr.Nesting{{Parent: 1, Depth: 2}, {Parent: 2, Depth: 1}, none},
+		},
+		{
 			name:   "siblings share a parent",
 			blocks: []string{"10.0.0.0/8", "10.0.0.0/9", "10.128.0.0/9", "10.5.0.0/16"},
 			want:   []cidr.Nesting{none, {Parent: 0, Depth: 1}, {Parent: 0, Depth: 1}, {Parent: 1, Depth: 2}},
@@ -77,6 +82,13 @@ func TestOverlaps(t *testing.T) {
 		{
 			name:   "nested, broader listed second",
 			blocks: []string{"10.1.0.0/16", "10.0.0.0/8"},
+			want:   []cidr.Overlap{{A: 1, B: 0}},
+		},
+		{
+			// Same first address: only the prefix-length tiebreak in the sort
+			// puts the broader block first.
+			name:   "same start, narrower listed first",
+			blocks: []string{"10.0.0.0/16", "10.0.0.0/8"},
 			want:   []cidr.Overlap{{A: 1, B: 0}},
 		},
 		{

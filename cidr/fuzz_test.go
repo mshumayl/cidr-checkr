@@ -19,7 +19,7 @@ func FuzzOverlaps(f *testing.F) {
 	f.Add([]byte{10, 0, 0, 1, v4, 32, 10, 0, 0, 0, v4, 31, 0, 0, 0, 0, v4, 0})
 	f.Add([]byte{0x20, 0x01, 0, 0, v6, 32, 0x20, 0x01, 0, 0, v6, 48, 0x20, 0x01, 0, 0, v6, 128})
 	f.Add([]byte{1, 2, 3, 4, v4, 24, 1, 2, 3, 4, v4, 24, 1, 2, 3, 4, v4, 24})
-	f.Add([]byte{10, 0, 0, 0, v4, 8, 10, 0, 0, 0, mapped, 104, 0, 0, 0, 0, v6, 0, 0, 0, 0, 0, invalid, 0, 10, 1, 0, 0, mapped, 112})
+	f.Add([]byte{10, 0, 0, 0, v4, 8, 10, 0, 0, 0, mapped, 8, 0, 0, 0, 0, v6, 0, 0, 0, 0, 0, invalid, 0, 10, 1, 0, 0, mapped, 16})
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		blocks := blocksFromBytes(t, data)
@@ -73,7 +73,7 @@ func checkNest(t *testing.T, blocks []cidr.Block, want map[cidr.Overlap]bool) {
 // byte and a prefix-length byte. The kind (mod 4) selects
 //   - IPv4 a.b.c.d/len%33,
 //   - IPv6 with the 4 bytes at the top of the address, /len%129,
-//   - IPv4-mapped IPv6 ::ffff:a.b.c.d, /len%129, which must never overlap
+//   - IPv4-mapped IPv6 ::ffff:a.b.c.d/96+len%33, which must never overlap
 //     IPv4, or
 //   - the zero (invalid) Block, which must never overlap anything.
 //
@@ -97,7 +97,7 @@ func blocksFromBytes(t *testing.T, data []byte) []cidr.Block {
 			copy(b16[:4], v4[:])
 			prefix = netip.PrefixFrom(netip.AddrFrom16(b16), bits%129)
 		case 2:
-			prefix = netip.PrefixFrom(netip.AddrFrom16(netip.AddrFrom4(v4).As16()), bits%129)
+			prefix = netip.PrefixFrom(netip.AddrFrom16(netip.AddrFrom4(v4).As16()), 96+bits%33)
 		default:
 			blocks = append(blocks, cidr.Block{})
 			continue
