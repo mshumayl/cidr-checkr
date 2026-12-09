@@ -194,7 +194,7 @@ See the package documentation (`go doc github.com/mshumayl/cidr-checkr/cidr`) fo
 
 `make check` runs everything CI runs: a ban on `//nolint` suppressions, a `go.mod` tidiness check, [golangci-lint](https://golangci-lint.run) (`make tools` installs the pinned version), race-enabled tests and `govulncheck`. The rules and the reasoning behind them are in [`.golangci.yml`](.golangci.yml) and issue #5.
 
-Other targets: `make fmt`, `make fuzz` (fuzzes the overlap algorithm against a brute-force version), `make bench`, and `make hooks`, which installs a git pre-push hook that runs `make check`.
+Other targets: `make fmt`, `make fuzz` (fuzzes the overlap algorithm against a brute-force version), `make bench`, and `make hooks`, which installs a git pre-push hook that runs `make check`. The hook checks the working tree, not just the commits being pushed, and `govulncheck` needs network access.
 
 Commit subjects are `<scope>: <description>`, where the first scope is listed in [`.commit-scopes`](.commit-scopes), e.g. `cmd/cidr-checkr: read CIDRs from stdin`.
 
