@@ -1,5 +1,5 @@
 HTTP 200
-Content-Length: 1122
+Content-Length: 881
 Content-Type: application/json
 
 # body is compact JSON plus a newline, shown indented
@@ -17,7 +17,8 @@ Content-Type: application/json
       "first_ip": "10.1.0.0",
       "last_ip": "10.1.255.255",
       "total_hosts": 65534,
-      "total_addresses": 65536
+      "total_addresses": 65536,
+      "parent": 0
     },
     {
       "cidr": "2001:db8::/32",
@@ -31,7 +32,8 @@ Content-Type: application/json
       "first_ip": "2001:db8::",
       "last_ip": "2001:db8:0:ffff:ffff:ffff:ffff:ffff",
       "total_hosts": 1208925819614629174706176,
-      "total_addresses": 1208925819614629174706176
+      "total_addresses": 1208925819614629174706176,
+      "parent": 2
     },
     {
       "cidr": "192.168.0.0/24",
@@ -41,20 +43,7 @@ Content-Type: application/json
       "total_addresses": 256
     }
   ],
-  "overlaps": [
-    {
-      "cidr1": "10.0.0.5/8",
-      "cidr2": "10.1.0.0/16",
-      "overlap_range": "10.1.0.0 - 10.1.255.255",
-      "overlap_hosts": 65536
-    },
-    {
-      "cidr1": "2001:db8::/32",
-      "cidr2": "2001:db8::/48",
-      "overlap_range": "2001:db8:: - 2001:db8:0:ffff:ffff:ffff:ffff:ffff",
-      "overlap_hosts": 1208925819614629174706176
-    }
-  ],
+  "overlap_count": 2,
   "has_collision": true,
   "warnings": [
     "CIDR \"10.0.0.5/8\" has host bits set; treated as 10.0.0.0/8"

@@ -37,3 +37,27 @@ func ExampleOverlaps() {
 	// Output:
 	// 10.0.0.0/8 contains 10.1.0.0/16
 }
+
+func ExampleNest() {
+	var blocks []cidr.Block
+	for _, s := range []string{"10.1.2.0/24", "192.168.0.0/16", "10.0.0.0/8", "10.1.0.0/16"} {
+		b, _, err := cidr.Parse(s)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		blocks = append(blocks, b)
+	}
+	count := 0
+	for i, n := range cidr.Nest(blocks) {
+		count += n.Depth
+		if n.Parent != -1 {
+			fmt.Printf("%v is inside %v (depth %d)\n", blocks[i], blocks[n.Parent], n.Depth)
+		}
+	}
+	fmt.Println(count, "overlapping pairs")
+	// Output:
+	// 10.1.2.0/24 is inside 10.1.0.0/16 (depth 2)
+	// 10.1.0.0/16 is inside 10.0.0.0/8 (depth 1)
+	// 3 overlapping pairs
+}

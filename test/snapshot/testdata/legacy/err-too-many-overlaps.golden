@@ -1,6 +1,6 @@
 HTTP 422
-Content-Length: 95
+Content-Length: 123
 Content-Type: text/plain; charset=utf-8
 X-Content-Type-Options: nosniff
 
-invalid input: the CIDRs overlap in 119922 pairs, more than the 100000 one response may report
+invalid input: the CIDRs overlap in 119922 pairs, more than the 10000 this route lists; /api/v1/analyze reports any number

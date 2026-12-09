@@ -1,0 +1,49 @@
+HTTP 200
+Content-Length: 671
+Content-Type: application/json
+
+# body is compact JSON plus a newline, shown indented
+{
+  "cidr_details": [
+    {
+      "cidr": "10.1.2.0/24",
+      "first_ip": "10.1.2.0",
+      "last_ip": "10.1.2.255",
+      "total_hosts": 254,
+      "total_addresses": 256,
+      "parent": 3
+    },
+    {
+      "cidr": "192.168.0.0/16",
+      "first_ip": "192.168.0.0",
+      "last_ip": "192.168.255.255",
+      "total_hosts": 65534,
+      "total_addresses": 65536
+    },
+    {
+      "cidr": "10.0.0.0/8",
+      "first_ip": "10.0.0.0",
+      "last_ip": "10.255.255.255",
+      "total_hosts": 16777214,
+      "total_addresses": 16777216
+    },
+    {
+      "cidr": "10.1.0.0/16",
+      "first_ip": "10.1.0.0",
+      "last_ip": "10.1.255.255",
+      "total_hosts": 65534,
+      "total_addresses": 65536,
+      "parent": 2
+    },
+    {
+      "cidr": "10.2.0.0/16",
+      "first_ip": "10.2.0.0",
+      "last_ip": "10.2.255.255",
+      "total_hosts": 65534,
+      "total_addresses": 65536,
+      "parent": 2
+    }
+  ],
+  "overlap_count": 4,
+  "has_collision": true
+}

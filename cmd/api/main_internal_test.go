@@ -32,9 +32,9 @@ func TestParseConfig(t *testing.T) {
 		{"zero port", []string{"-port", "0"}, nil, config{port: 0, api: def}},
 		{
 			"limits",
-			[]string{"-max-body-bytes", "100", "-max-cidrs", "5", "-max-overlaps", "7"},
+			[]string{"-max-body-bytes", "100", "-max-cidrs", "5", "-max-legacy-overlaps", "7"},
 			nil,
-			config{port: 8080, api: api.Config{MaxBodyBytes: 100, MaxCIDRs: 5, MaxOverlaps: 7}},
+			config{port: 8080, api: api.Config{MaxBodyBytes: 100, MaxCIDRs: 5, MaxLegacyOverlaps: 7}},
 		},
 	}
 	for _, tt := range tests {
