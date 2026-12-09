@@ -2,6 +2,7 @@ package cidr
 
 import (
 	"cmp"
+	"net/netip"
 	"slices"
 )
 
@@ -26,8 +27,69 @@ type Overlap struct {
 // It runs in O(n log n + k) time for n blocks and k overlaps. Without
 // repeated blocks, overlapping blocks are strictly nested, so k ≤ 128n. With
 // repeats, k can reach n²/2; callers handling untrusted input should reject
-// duplicates first.
+// duplicates first. [Nest] describes the same overlaps, and counts them
+// exactly, in O(n log n) whatever k is.
 func Overlaps(blocks []Block) []Overlap {
+	order := addressOrder(blocks)
+
+	// In this order, the blocks overlapping order[i] that come after it are
+	// exactly those that start before order[i] ends. The first one that starts
+	// later, or is in the other family, ends the scan.
+	overlaps := []Overlap{}
+	for i, outer := range order {
+		last := blocks[outer].Last()
+		for _, inner := range order[i+1:] {
+			if !reaches(last, blocks[inner]) {
+				break
+			}
+			overlaps = append(overlaps, Overlap{A: outer, B: inner})
+		}
+	}
+	return overlaps
+}
+
+// Nesting is where a block sits among the blocks that contain it.
+type Nesting struct {
+	// Parent is the index of the smallest block containing this one, or -1
+	// if there is none. Among identical blocks, each one's parent is the
+	// previous one by index, matching the A < B rule of [Overlap].
+	Parent int
+	// Depth is the number of blocks containing this one: the length of its
+	// chain of parents.
+	Depth int
+}
+
+// Nest returns the [Nesting] of every block, in O(n log n) time and O(n)
+// space however many overlaps there are. Invalid blocks get Parent -1 and
+// Depth 0 and are nobody's parent.
+//
+// It describes every overlap exactly. The pairs [Overlaps] returns are
+// precisely {A: ancestor, B: i} for each block i and each block on its chain
+// of parents, so len(Overlaps(blocks)) equals the sum of all depths.
+func Nest(blocks []Block) []Nesting {
+	nest := make([]Nesting, len(blocks))
+	for i := range nest {
+		nest[i].Parent = -1
+	}
+	// Sweep in address order, keeping the chain of blocks that contain the
+	// current position. Blocks are nested or disjoint, so a block that ends
+	// before the next one starts contains nothing after it either.
+	var chain []int
+	for _, i := range addressOrder(blocks) {
+		for len(chain) > 0 && !reaches(blocks[chain[len(chain)-1]].Last(), blocks[i]) {
+			chain = chain[:len(chain)-1]
+		}
+		if len(chain) > 0 {
+			nest[i] = Nesting{Parent: chain[len(chain)-1], Depth: len(chain)}
+		}
+		chain = append(chain, i)
+	}
+	return nest
+}
+
+// addressOrder returns the indexes of the valid blocks sorted by family (IPv4
+// first), first address, prefix length (broader first) and finally index.
+func addressOrder(blocks []Block) []int {
 	order := make([]int, 0, len(blocks))
 	for i, b := range blocks {
 		if b.IsValid() {
@@ -40,20 +102,12 @@ func Overlaps(blocks []Block) []Overlap {
 			cmp.Compare(blocks[i].prefix.Bits(), blocks[j].prefix.Bits()),
 		)
 	})
+	return order
+}
 
-	// In this order, the blocks overlapping order[i] that come after it are
-	// exactly those that start before order[i] ends. The first one that starts
-	// later, or is in the other family, ends the scan.
-	overlaps := []Overlap{}
-	for i, outer := range order {
-		last := blocks[outer].Last()
-		for _, inner := range order[i+1:] {
-			first := blocks[inner].First()
-			if first.BitLen() != last.BitLen() || first.Compare(last) > 0 {
-				break
-			}
-			overlaps = append(overlaps, Overlap{A: outer, B: inner})
-		}
-	}
-	return overlaps
+// reaches reports whether a block ending at last overlaps b, given that b
+// comes after it in address order.
+func reaches(last netip.Addr, b Block) bool {
+	first := b.First()
+	return first.BitLen() == last.BitLen() && first.Compare(last) <= 0
 }

@@ -1,15 +1,16 @@
 package cidr_test
 
 import (
+	"maps"
 	"net/netip"
 	"testing"
 
 	"github.com/mshumayl/cidr-checkr/cidr"
 )
 
-// FuzzOverlaps checks [cidr.Overlaps] against a brute-force O(n²) oracle on
-// arbitrary mixes of IPv4 and IPv6 blocks, and checks every reported pair's
-// containment contract.
+// FuzzOverlaps checks [cidr.Overlaps] and [cidr.Nest] against a brute-force
+// O(n²) oracle on arbitrary mixes of IPv4 and IPv6 blocks, and checks every
+// reported pair's containment contract.
 func FuzzOverlaps(f *testing.F) {
 	f.Add([]byte{10, 0, 0, 0, 8, 10, 0, 0, 0, 9, 10, 128, 0, 0, 9})
 	f.Add([]byte{10, 0, 0, 1, 32, 10, 0, 0, 0, 31, 0, 0, 0, 0, 0})
@@ -37,7 +38,31 @@ func FuzzOverlaps(f *testing.F) {
 				t.Fatalf("pair %+v: %v does not contain %v", o, blocks[o.A], blocks[o.B])
 			}
 		}
+
+		checkNest(t, blocks, want)
 	})
+}
+
+// checkNest checks that [cidr.Nest] describes exactly the overlaps in want:
+// each block paired with every block on its chain of parents, with Depth equal
+// to the chain's length.
+func checkNest(t *testing.T, blocks []cidr.Block, want map[cidr.Overlap]bool) {
+	t.Helper()
+	fromNest := map[cidr.Overlap]bool{}
+	nest := cidr.Nest(blocks)
+	for i, n := range nest {
+		depth := 0
+		for p := n.Parent; p != -1; p = nest[p].Parent {
+			fromNest[cidr.Overlap{A: p, B: i}] = true
+			depth++
+		}
+		if depth != n.Depth {
+			t.Fatalf("block %d (%v): Depth %d, but its parent chain has %d blocks", i, blocks[i], n.Depth, depth)
+		}
+	}
+	if !maps.Equal(fromNest, want) {
+		t.Fatalf("Nest describes %d overlaps, brute force found %d; blocks %v", len(fromNest), len(want), blocks)
+	}
 }
 
 // blocksFromBytes turns every 5 bytes into a block. The first 4 bytes are an

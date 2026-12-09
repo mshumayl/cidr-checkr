@@ -9,6 +9,59 @@ import (
 	"github.com/mshumayl/cidr-checkr/cidr"
 )
 
+func TestNest(t *testing.T) {
+	t.Parallel()
+
+	none := cidr.Nesting{Parent: -1}
+	tests := []struct {
+		name   string
+		blocks []string
+		want   []cidr.Nesting
+	}{
+		{name: "none", blocks: nil, want: []cidr.Nesting{}},
+		{name: "disjoint", blocks: []string{"192.168.1.0/24", "10.0.0.0/8"}, want: []cidr.Nesting{none, none}},
+		{
+			name:   "chain listed out of order",
+			blocks: []string{"10.1.2.0/24", "10.0.0.0/8", "10.1.0.0/16"},
+			want:   []cidr.Nesting{{Parent: 2, Depth: 2}, none, {Parent: 1, Depth: 1}},
+		},
+		{
+			name:   "siblings share a parent",
+			blocks: []string{"10.0.0.0/8", "10.0.0.0/9", "10.128.0.0/9", "10.5.0.0/16"},
+			want:   []cidr.Nesting{none, {Parent: 0, Depth: 1}, {Parent: 0, Depth: 1}, {Parent: 1, Depth: 2}},
+		},
+		{
+			name:   "identical blocks chain by index",
+			blocks: []string{"10.0.0.0/24", "10.0.0.0/24", "10.0.0.0/24"},
+			want:   []cidr.Nesting{none, {Parent: 0, Depth: 1}, {Parent: 1, Depth: 2}},
+		},
+		{
+			name:   "IPv4 and IPv6 never nest",
+			blocks: []string{"::/0", "10.0.0.0/8", "0.0.0.0/0", "::ffff:10.0.0.0/104"},
+			want:   []cidr.Nesting{none, {Parent: 2, Depth: 1}, none, {Parent: 0, Depth: 1}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := cidr.Nest(mustParseAll(t, tt.blocks))
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("Nest(%q) mismatch (-want +got):\n%s", tt.blocks, diff)
+			}
+		})
+	}
+}
+
+func TestNestInvalidBlock(t *testing.T) {
+	t.Parallel()
+
+	blocks := []cidr.Block{{}, mustParse(t, "10.0.0.0/8"), mustParse(t, "10.1.0.0/16")}
+	want := []cidr.Nesting{{Parent: -1}, {Parent: -1}, {Parent: 1, Depth: 1}}
+	if diff := cmp.Diff(want, cidr.Nest(blocks)); diff != "" {
+		t.Errorf("Nest mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestOverlaps(t *testing.T) {
 	t.Parallel()
 
