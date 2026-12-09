@@ -53,7 +53,7 @@ Invalid configuration, or a port already in use, stops the server at startup wit
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/v1/analyze` | Analyze CIDRs. Overlaps are reported as a containment tree, so the response stays small however many CIDRs overlap. Errors use the JSON format below |
+| `POST /api/v1/analyze` | Analyze CIDRs. Overlaps are reported as a containment forest (each CIDR points to its smallest container), so the response stays linear in the input however many CIDRs overlap. Errors use the JSON format below |
 | `POST /api/analyze-cidrs` | Legacy route: lists every overlapping pair, with plain-text errors. Kept for existing clients; it rejects duplicates (`400`) and more than `-max-legacy-overlaps` pairs (`422`) |
 | `GET /healthz` | Returns `{"status":"ok"}` while the server is up |
 

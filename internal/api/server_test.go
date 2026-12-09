@@ -77,13 +77,13 @@ func TestConfigLimitsApply(t *testing.T) {
 	}
 }
 
-// TestDefaultLimitsBoundWorstCase sends an overlap-heavy request that fits the
+// TestDefaultLimitsOverlapHeavy sends an overlap-heavy request that fits the
 // default limits: a 115-block nested IPv6 chain plus distinct /128 leaves inside
 // its innermost block, so every leaf has 115 ancestors (1,143,330 overlaps).
 // Listing the pairs once produced a response of about 185 MB. v1 must report
 // the exact count in a response linear in the input, and the legacy route,
 // which has to list pairs, must refuse.
-func TestDefaultLimitsBoundWorstCase(t *testing.T) {
+func TestDefaultLimitsOverlapHeavy(t *testing.T) {
 	t.Parallel()
 
 	cfg := api.DefaultConfig()
