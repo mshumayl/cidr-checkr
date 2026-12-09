@@ -133,26 +133,73 @@ func TestOverlapsSkipsInvalidBlocks(t *testing.T) {
 	}
 }
 
+// benchShapes returns the inputs for the overlap benchmarks, at several sizes.
+//   - sparse: mostly disjoint /24s with a /16 every 256 blocks, so k ≈ n.
+//   - deep: a 115-block nested IPv6 chain plus /128 leaves inside it, so every
+//     leaf has 115 containers and k ≈ 115n. This is the overlap-heaviest
+//     shape the HTTP API's default limits admit.
+type benchShape struct {
+	name  string
+	sizes []int
+	cidr  func(i int) string
+}
+
+func benchShapes() []benchShape {
+	return []benchShape{
+		{"sparse", []int{1_000, 10_000, 100_000}, func(i int) string {
+			if i%256 == 0 {
+				return fmt.Sprintf("10.%d.0.0/16", (i/256)%256)
+			}
+			return fmt.Sprintf("10.%d.%d.0/24", (i/256)%256, i%256)
+		}},
+		{"deep", []int{1_000, 10_000}, func(i int) string {
+			const chain = 115
+			if i < chain {
+				return fmt.Sprintf("::/%d", i)
+			}
+			return fmt.Sprintf("::%x/128", i-chain)
+		}},
+	}
+}
+
+func benchBlocks(b *testing.B, n int, cidrAt func(int) string) []cidr.Block {
+	b.Helper()
+	blocks := make([]cidr.Block, n)
+	for i := range blocks {
+		blk, _, err := cidr.Parse(cidrAt(i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		blocks[i] = blk
+	}
+	return blocks
+}
+
+// BenchmarkOverlaps lists every overlapping pair: O(n log n + k).
 func BenchmarkOverlaps(b *testing.B) {
-	for _, n := range []int{1_000, 10_000, 100_000} {
-		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			blocks := make([]cidr.Block, n)
-			for i := range blocks {
-				// Mostly disjoint /24s with a /16 every 256 blocks, so k ≈ n.
-				s := fmt.Sprintf("10.%d.%d.0/24", (i/256)%256, i%256)
-				if i%256 == 0 {
-					s = fmt.Sprintf("10.%d.0.0/16", (i/256)%256)
+	for _, shape := range benchShapes() {
+		for _, n := range shape.sizes {
+			b.Run(fmt.Sprintf("%s/%d", shape.name, n), func(b *testing.B) {
+				blocks := benchBlocks(b, n, shape.cidr)
+				for b.Loop() {
+					cidr.Overlaps(blocks)
 				}
-				blk, _, err := cidr.Parse(s)
-				if err != nil {
-					b.Fatal(err)
+			})
+		}
+	}
+}
+
+// BenchmarkNest describes the same overlaps, and counts them, in O(n log n)
+// however large k is.
+func BenchmarkNest(b *testing.B) {
+	for _, shape := range benchShapes() {
+		for _, n := range shape.sizes {
+			b.Run(fmt.Sprintf("%s/%d", shape.name, n), func(b *testing.B) {
+				blocks := benchBlocks(b, n, shape.cidr)
+				for b.Loop() {
+					cidr.Nest(blocks)
 				}
-				blocks[i] = blk
-			}
-			b.ResetTimer()
-			for b.Loop() {
-				cidr.Overlaps(blocks)
-			}
-		})
+			})
+		}
 	}
 }

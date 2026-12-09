@@ -74,15 +74,21 @@ func Nest(blocks []Block) []Nesting {
 	// Sweep in address order, keeping the chain of blocks that contain the
 	// current position. Blocks are nested or disjoint, so a block that ends
 	// before the next one starts contains nothing after it either.
-	var chain []int
+	// Each chain entry keeps its block's last address, which costs a 16-byte
+	// computation, so it is worked out once per block rather than per check.
+	type link struct {
+		index int
+		last  netip.Addr
+	}
+	var chain []link
 	for _, i := range addressOrder(blocks) {
-		for len(chain) > 0 && !reaches(blocks[chain[len(chain)-1]].Last(), blocks[i]) {
+		for len(chain) > 0 && !reaches(chain[len(chain)-1].last, blocks[i]) {
 			chain = chain[:len(chain)-1]
 		}
 		if len(chain) > 0 {
-			nest[i] = Nesting{Parent: chain[len(chain)-1], Depth: len(chain)}
+			nest[i] = Nesting{Parent: chain[len(chain)-1].index, Depth: len(chain)}
 		}
-		chain = append(chain, i)
+		chain = append(chain, link{index: i, last: blocks[i].Last()})
 	}
 	return nest
 }
