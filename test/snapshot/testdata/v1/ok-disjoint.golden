@@ -1,5 +1,5 @@
 HTTP 200
-Content-Length: 293
+Content-Length: 297
 Content-Type: application/json
 
 # body is compact JSON plus a newline, shown indented
@@ -20,6 +20,6 @@ Content-Type: application/json
       "total_addresses": 16777216
     }
   ],
-  "overlaps": [],
+  "overlap_count": 0,
   "has_collision": false
 }

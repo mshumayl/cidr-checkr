@@ -10,14 +10,14 @@ import (
 
 // Config holds the request limits of a [Server].
 type Config struct {
-	MaxBodyBytes int64 // largest accepted request body
-	MaxCIDRs     int   // most CIDRs accepted in one request
-	MaxOverlaps  int   // most overlaps one response may report
+	MaxBodyBytes      int64 // largest accepted request body
+	MaxCIDRs          int   // most CIDRs accepted in one request
+	MaxLegacyOverlaps int   // most overlapping pairs the legacy route lists
 }
 
 // DefaultConfig returns the limits used when none are configured.
 func DefaultConfig() Config {
-	return Config{MaxBodyBytes: 1 << 20, MaxCIDRs: 10_000, MaxOverlaps: 100_000}
+	return Config{MaxBodyBytes: 1 << 20, MaxCIDRs: 10_000, MaxLegacyOverlaps: 10_000}
 }
 
 // minCIDRs is the fewest CIDRs an analyze request may contain.
@@ -30,8 +30,8 @@ func (c Config) validate() error {
 	if c.MaxCIDRs < minCIDRs {
 		return fmt.Errorf("max CIDRs must be at least %d, got %d", minCIDRs, c.MaxCIDRs)
 	}
-	if c.MaxOverlaps <= 0 {
-		return fmt.Errorf("max overlaps must be positive, got %d", c.MaxOverlaps)
+	if c.MaxLegacyOverlaps <= 0 {
+		return fmt.Errorf("max legacy overlaps must be positive, got %d", c.MaxLegacyOverlaps)
 	}
 	return nil
 }
