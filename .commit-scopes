@@ -1,0 +1,13 @@
+# Allowed first scopes for commit subjects ("<scope>: <description>").
+# Checked by the commit-msg hook in ~/.git-hooks; nest with "/", e.g.
+# "cmd/cidr-checkr: ...".
+cidr
+api
+internal
+cmd
+test
+ci
+make
+lint
+go.mod
+readme

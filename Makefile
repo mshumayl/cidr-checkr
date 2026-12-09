@@ -4,7 +4,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GOVULNCHECK_VERSION   := v1.10.0
 FUZZTIME              ?= 30s
 
-.PHONY: check lint fmt test tidy-check vuln no-suppressions fuzz bench tools
+.PHONY: check lint fmt test tidy-check vuln no-suppressions fuzz bench tools hooks
 
 check: no-suppressions tidy-check lint test vuln
 
@@ -40,3 +40,14 @@ bench:
 
 tools:
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+# Installs a git pre-push hook that runs `make check`, so a failing change
+# can't be pushed. It won't overwrite a pre-push hook it didn't write.
+PRE_PUSH_MARKER := installed by make hooks
+hooks:
+	@hook="$$(git rev-parse --git-common-dir)/hooks/pre-push"; \
+	if [ -e "$$hook" ] && ! grep -q '$(PRE_PUSH_MARKER)' "$$hook"; then \
+		echo "error: $$hook exists and wasn't written by make hooks; merge it by hand"; exit 1; \
+	fi; \
+	printf '#!/bin/sh\n# $(PRE_PUSH_MARKER): run every CI check before pushing.\nexec make check\n' > "$$hook" && \
+	chmod +x "$$hook" && echo "installed $$hook"
