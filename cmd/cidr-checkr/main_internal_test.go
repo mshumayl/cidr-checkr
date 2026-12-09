@@ -13,19 +13,29 @@ import (
 func TestRun(t *testing.T) {
 	t.Parallel()
 
+	usageErr := func(msg string) string { return "cidr-checkr: " + msg + "\n\n" + usage }
 	tests := []struct {
 		name       string
 		args       []string
 		stdin      string
 		wantStatus int
 		wantOut    string
-		wantErr    string // substring of stderr; "" means stderr must be empty
+		// wantErr is the exact stderr, unless wantErrContains is set, which
+		// is for messages that come from the standard library.
+		wantErr         string
+		wantErrContains string
 	}{
 		{
 			name:       "no overlaps",
 			args:       []string{"check", "10.0.0.0/16", "10.1.0.0/16", "2001:db8::/32"},
 			wantStatus: exitOK,
 			wantOut:    "no overlaps among 3 CIDRs\n",
+		},
+		{
+			name:       "a single CIDR",
+			args:       []string{"check", "10.0.0.0/8"},
+			wantStatus: exitOK,
+			wantOut:    "no overlaps among 1 CIDR\n",
 		},
 		{
 			name:       "nested arguments report the smallest container",
@@ -36,9 +46,9 @@ func TestRun(t *testing.T) {
 				"3 overlapping pairs among 4 CIDRs\n",
 		},
 		{
-			name:       "stdin with comments and blank lines",
+			name:       "stdin with comments, blank lines, CRLF and a byte order mark",
 			args:       []string{"check"},
-			stdin:      "# prod\n10.0.0.0/8   # main\n\n  10.0.0.0/9\n172.16.0.0/12\n",
+			stdin:      "\uFEFF# prod\r\n10.0.0.0/8   # main\r\n\r\n  10.0.0.0/9\r\n172.16.0.0/12\r\n",
 			wantStatus: exitOverlap,
 			wantOut:    "10.0.0.0/9 (stdin:4) is inside 10.0.0.0/8 (stdin:2)\n1 overlapping pair among 3 CIDRs\n",
 		},
@@ -56,7 +66,7 @@ func TestRun(t *testing.T) {
 			wantOut: "10.0.0.0/24 (argument 2) is the same block as 10.0.0.0/24 (argument 1)\n" +
 				"10.0.0.5/24 (argument 3) is the same block as 10.0.0.0/24 (argument 2)\n" +
 				"3 overlapping pairs among 3 CIDRs\n",
-			wantErr: `warning: argument 3: "10.0.0.5/24" has host bits set; treated as 10.0.0.0/24`,
+			wantErr: `cidr-checkr: warning: argument 3: "10.0.0.5/24" has host bits set; treated as 10.0.0.0/24` + "\n",
 		},
 		{
 			name:       "IPv4 and IPv4-mapped IPv6 do not overlap",
@@ -65,31 +75,55 @@ func TestRun(t *testing.T) {
 			wantOut:    "no overlaps among 2 CIDRs\n",
 		},
 		{
-			name:       "every invalid entry is reported",
+			name:            "an invalid line",
+			args:            []string{"check"},
+			stdin:           "10.0.0.0/8\nbad\n",
+			wantStatus:      exitError,
+			wantErrContains: `cidr-checkr: stdin:2: parse CIDR "bad"`,
+		},
+		{
+			name:       "a line over the scanner limit",
 			args:       []string{"check"},
-			stdin:      "10.0.0.0/8\nbad\n10.0.0.0/33\n",
+			stdin:      "10.0.0.0/8\n" + strings.Repeat("x", 70_000) + "\n",
 			wantStatus: exitError,
-			wantErr:    "stdin:2: parse CIDR \"bad\"",
+			wantErr:    "cidr-checkr: stdin:2: line is longer than 65536 bytes\n",
 		},
 		{
 			name:       "empty input",
 			args:       []string{"check"},
 			stdin:      "# nothing\n\n",
 			wantStatus: exitError,
-			wantErr:    "no CIDRs to check",
+			wantErr:    "cidr-checkr: no CIDRs to check\n",
 		},
 		{
 			name:       "arguments and -f together",
 			args:       []string{"check", "-f", "x", "10.0.0.0/8"},
 			wantStatus: exitError,
-			wantErr:    "not both",
+			wantErr:    usageErr("give CIDRs as arguments or with -f, not both"),
 		},
-		{name: "missing file", args: []string{"check", "-f", "does-not-exist"}, wantStatus: exitError, wantErr: "does-not-exist"},
-		{name: "no command", args: nil, wantStatus: exitError, wantErr: "usage:"},
-		{name: "unknown command", args: []string{"lint"}, wantStatus: exitError, wantErr: `unknown command "lint"`},
-		{name: "unknown flag", args: []string{"check", "-x"}, wantStatus: exitError, wantErr: "-x"},
+		{
+			name:       "a flag after the CIDRs",
+			args:       []string{"check", "10.0.0.0/8", "-f", "x"},
+			wantStatus: exitError,
+			wantErr:    usageErr(`flags must come before the CIDRs; got "-f" after them`),
+		},
+		{
+			name:       "-f with an empty name",
+			args:       []string{"check", "-f", ""},
+			wantStatus: exitError,
+			wantErr:    usageErr(`-f needs a file name ("-" for stdin)`),
+		},
+		{
+			name:            "missing file",
+			args:            []string{"check", "-f", "does-not-exist"},
+			wantStatus:      exitError,
+			wantErrContains: "cidr-checkr: open does-not-exist:",
+		},
+		{name: "no command", args: nil, wantStatus: exitError, wantErr: usage},
+		{name: "unknown command", args: []string{"lint"}, wantStatus: exitError, wantErr: "cidr-checkr: unknown command \"lint\"\n\n" + usage},
+		{name: "unknown flag", args: []string{"check", "-x"}, wantStatus: exitError, wantErr: usageErr("flag provided but not defined: -x")},
 		{name: "help", args: []string{"help"}, wantStatus: exitOK, wantOut: usage},
-		{name: "check -h", args: []string{"check", "-h"}, wantStatus: exitOK, wantErr: "usage:"},
+		{name: "check -h", args: []string{"check", "-h"}, wantStatus: exitOK, wantOut: usage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,13 +136,31 @@ func TestRun(t *testing.T) {
 			if diff := cmp.Diff(tt.wantOut, stdout.String()); diff != "" {
 				t.Errorf("stdout mismatch (-want +got):\n%s", diff)
 			}
-			if tt.wantErr == "" && stderr.Len() > 0 {
-				t.Errorf("stderr = %q, want empty", stderr.String())
-			}
-			if !strings.Contains(stderr.String(), tt.wantErr) {
-				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantErr)
+			if tt.wantErrContains != "" {
+				if !strings.Contains(stderr.String(), tt.wantErrContains) {
+					t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantErrContains)
+				}
+			} else if diff := cmp.Diff(tt.wantErr, stderr.String()); diff != "" {
+				t.Errorf("stderr mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestRunRejectsCharDeviceStdin uses /dev/null, a character device like a
+// terminal: reading a terminal would wait for typing, so check refuses.
+func TestRunRejectsCharDeviceStdin(t *testing.T) {
+	t.Parallel()
+
+	devNull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = devNull.Close() })
+	var stdout, stderr strings.Builder
+	status := run([]string{"check"}, devNull, &stdout, &stderr)
+	if want := "cidr-checkr: no CIDRs given, and stdin is a terminal\n\n" + usage; status != exitError || stderr.String() != want {
+		t.Errorf("status = %d, stderr %q; want %d and %q", status, stderr.String(), exitError, want)
 	}
 }
 

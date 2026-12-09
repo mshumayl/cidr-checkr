@@ -49,7 +49,8 @@ func main() {
 }
 
 // run executes the command and returns its exit status. A failure to write
-// output is an error too, so a closed pipe can't pass for a clean check.
+// output is an error too (status 2), so it can't pass for a clean check. On a
+// real stdout a closed pipe never gets that far: the runtime raises SIGPIPE.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	buf := bufio.NewWriter(stdout)
 	out, diag := &errWriter{w: buf}, &errWriter{w: stderr}
@@ -113,9 +114,14 @@ type entry struct {
 }
 
 func check(args []string, stdin io.Reader, out, diag *errWriter) int {
-	entries, err := readEntries(args, stdin, diag)
+	entries, err := readEntries(args, stdin)
 	if errors.Is(err, flag.ErrHelp) {
+		out.printf("%s", usage)
 		return exitOK
+	}
+	if ue, ok := errors.AsType[*usageError](err); ok {
+		diag.printf("cidr-checkr: %v\n\n%s", ue, usage)
+		return exitError
 	}
 	if err != nil {
 		diag.printf("cidr-checkr: %v\n", err)
@@ -132,48 +138,114 @@ func check(args []string, stdin io.Reader, out, diag *errWriter) int {
 	return report(out, entries, blocks)
 }
 
-// readEntries collects CIDRs from the arguments, the -f file, or stdin.
-func readEntries(args []string, stdin io.Reader, diag *errWriter) ([]entry, error) {
+// usageError is a mistake in how the command was invoked. It is printed with
+// the usage text.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+func usageErrorf(format string, args ...any) error {
+	return &usageError{msg: fmt.Sprintf(format, args...)}
+}
+
+// checkArgs is a parsed check command line: CIDR arguments, or a file
+// ("-" for stdin), or neither, which means stdin.
+type checkArgs struct {
+	cidrs []string
+	file  string
+}
+
+// parseCheckArgs parses the check command line. Mistakes are *usageError,
+// except flag.ErrHelp for -h.
+func parseCheckArgs(args []string) (checkArgs, error) {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(diag)
-	fs.Usage = func() { diag.printf("%s", usage) }
+	// check prints errors and usage itself, once.
+	fs.SetOutput(io.Discard)
 	file := fs.String("f", "", `read CIDRs from FILE, one per line ("-" for stdin)`)
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return checkArgs{}, err
+		}
+		return checkArgs{}, &usageError{msg: err.Error()}
+	}
+	fileSet := false
+	fs.Visit(func(f *flag.Flag) { fileSet = fileSet || f.Name == "f" })
+
+	// A CIDR never starts with "-", so this is a flag after the CIDRs, which
+	// the flag package would otherwise treat as a CIDR.
+	for _, a := range fs.Args() {
+		if strings.HasPrefix(a, "-") {
+			return checkArgs{}, usageErrorf("flags must come before the CIDRs; got %q after them", a)
+		}
+	}
+	switch {
+	case fileSet && *file == "":
+		return checkArgs{}, usageErrorf(`-f needs a file name ("-" for stdin)`)
+	case fileSet && fs.NArg() > 0:
+		return checkArgs{}, usageErrorf("give CIDRs as arguments or with -f, not both")
+	}
+	return checkArgs{cidrs: fs.Args(), file: *file}, nil
+}
+
+// readEntries collects CIDRs from the arguments, the -f file, or stdin.
+func readEntries(args []string, stdin io.Reader) ([]entry, error) {
+	ca, err := parseCheckArgs(args)
+	if err != nil {
 		return nil, err
 	}
-
 	switch {
-	case *file != "" && fs.NArg() > 0:
-		return nil, errors.New("give CIDRs as arguments or with -f, not both")
-	case fs.NArg() > 0:
-		entries := make([]entry, fs.NArg())
-		for i, a := range fs.Args() {
+	case len(ca.cidrs) > 0:
+		entries := make([]entry, len(ca.cidrs))
+		for i, a := range ca.cidrs {
 			entries[i] = entry{text: a, where: "argument " + strconv.Itoa(i+1)}
 		}
 		return entries, nil
-	case *file == "" || *file == "-":
+	case ca.file == "" || ca.file == "-":
+		if isTerminal(stdin) {
+			return nil, usageErrorf("no CIDRs given, and stdin is a terminal")
+		}
 		return readLines(stdin, "stdin")
 	default:
-		f, err := os.Open(*file)
+		f, err := os.Open(ca.file)
 		if err != nil {
 			return nil, err
 		}
-		entries, err := readLines(f, *file)
+		entries, err := readLines(f, ca.file)
 		return entries, errors.Join(err, f.Close())
 	}
 }
 
-// readLines reads one CIDR per line, skipping blank lines and "#" comments.
+// isTerminal reports whether r is a terminal or other character device, which
+// would make reading it wait for typing instead of piped input.
+func isTerminal(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// readLines reads one CIDR per line, skipping blank lines and "#" comments,
+// and a byte order mark at the start.
 func readLines(r io.Reader, name string) ([]entry, error) {
 	var entries []entry
 	sc := bufio.NewScanner(r)
-	for line := 1; sc.Scan(); line++ {
-		text, _, _ := strings.Cut(sc.Text(), "#")
+	line := 0
+	for sc.Scan() {
+		line++
+		text := sc.Text()
+		if line == 1 {
+			text = strings.TrimPrefix(text, "\uFEFF")
+		}
+		text, _, _ = strings.Cut(text, "#")
 		if text = strings.TrimSpace(text); text != "" {
 			entries = append(entries, entry{text: text, where: name + ":" + strconv.Itoa(line)})
 		}
 	}
-	if err := sc.Err(); err != nil {
+	if err := sc.Err(); errors.Is(err, bufio.ErrTooLong) {
+		return nil, fmt.Errorf("%s:%d: line is longer than %d bytes", name, line+1, bufio.MaxScanTokenSize)
+	} else if err != nil {
 		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	return entries, nil
@@ -221,10 +293,10 @@ func report(out *errWriter, entries []entry, blocks []cidr.Block) int {
 		out.printf("%s (%s) %s %s (%s)\n", entries[i].text, entries[i].where, relation, p.text, p.where)
 	}
 	if count == 0 {
-		out.printf("no overlaps among %d CIDRs\n", len(blocks))
+		out.printf("no overlaps among %d %s\n", len(blocks), plural(len(blocks), "CIDR", "CIDRs"))
 		return exitOK
 	}
-	out.printf("%d overlapping %s among %d CIDRs\n", count, plural(count, "pair", "pairs"), len(blocks))
+	out.printf("%d overlapping %s among %d %s\n", count, plural(count, "pair", "pairs"), len(blocks), plural(len(blocks), "CIDR", "CIDRs"))
 	return exitOverlap
 }
 
