@@ -67,8 +67,7 @@ func (e *requestError) legacyText() string {
 // asRequestError returns err as a *requestError. Any other error is logged and
 // becomes codeInternal, so its details never reach the client.
 func (s *Server) asRequestError(r *http.Request, err error) *requestError {
-	var reqErr *requestError
-	if errors.As(err, &reqErr) {
+	if reqErr, ok := errors.AsType[*requestError](err); ok {
 		return reqErr
 	}
 	s.logger.ErrorContext(r.Context(), "unexpected error", slog.Any("error", err))
