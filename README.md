@@ -2,7 +2,7 @@
 
 cidr-checkr is a tool for quickly analyzing CIDR ranges, detecting overlaps, and providing detailed insights into IP address allocations. It is designed for network engineers, security teams, and DevOps professionals to validate and manage IP address configurations effectively.
 
-This tool is currently implemented as a headless HTTP API server, making it easy to integrate into other systems or automation workflows.
+It comes as a command-line tool for scripts and CI, an HTTP API server, and a Go library.
 
 ## Why?
 For more background on the pain points this solution aims to solve, you can check out [this post](https://www.shumayl.site/post/cidr-checkr).
@@ -11,6 +11,7 @@ For more background on the pain points this solution aims to solve, you can chec
 
 - **CIDR Analysis**: Provides detailed information about CIDR ranges, including the first IP, last IP, and total number of hosts.
 - **Overlap Detection**: Identifies overlapping CIDRs and calculates the overlapping range and number of overlapping hosts.
+- **Command line**: `cidr-checkr check` exits non-zero on any overlap, so it can gate CI.
 - **REST API**: Exposes functionality via a REST API for easy integration into other systems or automation workflows.
 
 ## Use Cases
@@ -20,7 +21,29 @@ For more background on the pain points this solution aims to solve, you can chec
 - **Security Audits**: Detect overlapping CIDRs in firewall rules or VPN configurations.
 - **DevOps Automation**: Integrate into CI/CD pipelines to validate network configurations before deployment.
 
-## Installation
+## Command line
+
+```bash
+go install github.com/mshumayl/cidr-checkr/cmd/cidr-checkr@latest
+```
+
+Check CIDRs given as arguments, in a file, or on stdin (one per line; blank lines and `#` comments are ignored):
+```console
+$ cidr-checkr check 10.1.2.0/24 192.168.0.0/16 10.0.0.0/8 10.1.0.0/16
+10.1.2.0/24 (argument 1) is inside 10.1.0.0/16 (argument 4)
+10.1.0.0/16 (argument 4) is inside 10.0.0.0/8 (argument 3)
+3 overlapping pairs among 4 CIDRs
+$ echo $?
+1
+$ cidr-checkr check -f subnets.txt
+$ terraform output -json subnet_cidrs | jq -r '.[]' | cidr-checkr check
+```
+
+- Each CIDR that lies inside another is printed with the smallest one containing it. Following those links gives every overlapping pair, and the last line gives their exact count.
+- Identical entries are reported as `is the same block as`, so a repeated line is caught too.
+- Exit status: `0` if nothing overlaps, `1` if anything does, `2` for invalid input. Every invalid line is reported, not just the first.
+
+## API server
 
 1. Clone the repository:
 ```bash
@@ -171,7 +194,9 @@ See the package documentation (`go doc github.com/mshumayl/cidr-checkr/cidr`) fo
 
 `make check` runs everything CI runs: a ban on `//nolint` suppressions, a `go.mod` tidiness check, [golangci-lint](https://golangci-lint.run) (`make tools` installs the pinned version), race-enabled tests and `govulncheck`. The rules and the reasoning behind them are in [`.golangci.yml`](.golangci.yml) and issue #5.
 
-Other targets: `make fmt`, `make fuzz` (fuzzes the overlap algorithm against a brute-force version), `make bench`.
+Other targets: `make fmt`, `make fuzz` (fuzzes the overlap algorithm against a brute-force version), `make bench`, and `make hooks`, which installs a git pre-push hook that runs `make check`.
+
+Commit subjects are `<scope>: <description>`, where the first scope is listed in [`.commit-scopes`](.commit-scopes), e.g. `cmd/cidr-checkr: read CIDRs from stdin`.
 
 ### HTTP snapshot tests
 `test/snapshot` builds and runs the real server and compares every response with a golden file in `test/snapshot/testdata/<suite>/`. To add a case, add a `<name>.request.json` and generate its golden with:
@@ -187,7 +212,8 @@ cidr-checkr/
 ├── internal/
 │   └── api/         # HTTP server: routes, wire formats, error mapping, middleware
 ├── cmd/
-│   └── api/         # Server entry point: config, startup, graceful shutdown
+│   ├── api/         # Server entry point: config, startup, graceful shutdown
+│   └── cidr-checkr/ # Command-line tool: cidr-checkr check
 ├── test/
 │   └── snapshot/    # Black-box HTTP snapshot tests and golden files
 ├── .golangci.yml    # Lint rules
