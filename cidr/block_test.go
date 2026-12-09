@@ -44,8 +44,8 @@ func TestParseError(t *testing.T) {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
 			b, _, err := cidr.Parse(in)
-			var perr *cidr.ParseError
-			if !errors.As(err, &perr) {
+			perr, ok := errors.AsType[*cidr.ParseError](err)
+			if !ok {
 				t.Fatalf("Parse(%q) error = %v, want *ParseError", in, err)
 			}
 			if perr.Input != in || perr.Unwrap() == nil {

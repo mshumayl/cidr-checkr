@@ -155,8 +155,7 @@ func (s *Server) legacyResponse(a analysis) (legacyResponse, error) {
 func (s *Server) decodeRequest(r *http.Request) (analyzeRequest, error) {
 	var req analyzeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return analyzeRequest{}, &requestError{code: codeBodyTooLarge, message: "request body too large"}
 		}
 		return analyzeRequest{}, &requestError{code: codeInvalidJSON, message: "invalid JSON: " + err.Error()}
@@ -208,8 +207,8 @@ func parseBlocks(inputs []string) ([]cidr.Block, []string, error) {
 }
 
 func invalidCIDRError(in string, err error) error {
-	var perr *cidr.ParseError
-	if !errors.As(err, &perr) {
+	perr, ok := errors.AsType[*cidr.ParseError](err)
+	if !ok {
 		return fmt.Errorf("parse %q: %w", in, err)
 	}
 	return &requestError{
